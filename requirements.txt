@@ -1,0 +1,35 @@
+# =====================================================================
+#  Python libraries for the project.
+#  Install with:  pip install -r requirements.txt
+# =====================================================================
+
+# ---------- Data handling ----------
+numpy               # fast numeric arrays (the base of every ML library)
+pandas              # tables (DataFrames): load, clean and analyse the CSV dataset
+pyarrow             # saves the cleaned dataset as Parquet: ~5x smaller, ~10x faster than CSV
+
+# ---------- Machine learning ----------
+scikit-learn        # preprocessing, train/test split, baselines (Random Forest), metrics
+xgboost             # main classifier (gradient-boosted trees); uses the GPU with device="cuda"
+imbalanced-learn    # tools for class imbalance (benign flows outnumber attacks ~4:1)
+torch               # PyTorch: the autoencoder that detects unknown (zero-day) anomalies
+shap                # explainable AI: shows WHY a flow was flagged as an attack
+optuna              # automatic hyperparameter tuning
+joblib              # save / load trained models to disk
+
+# ---------- Visualisation & notebooks ----------
+matplotlib          # plots (confusion matrix, ROC curves) for the report
+seaborn             # nicer statistical plots on top of matplotlib
+jupyter             # notebooks for exploration and training
+
+# ---------- Networking ----------
+scapy               # packet capture and header parsing (uses Npcap on Windows)
+
+# ---------- Backend (API for the dashboard) ----------
+fastapi             # REST API + WebSocket server
+uvicorn[standard]   # the server that runs FastAPI
+python-multipart    # lets the API receive uploaded PCAP files
+sqlmodel            # stores flows and alerts in a SQLite database
+
+# ---------- Testing ----------
+pytest              # automated tests (e.g. checks the feature extractor is correct)
