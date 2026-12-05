@@ -26,6 +26,7 @@ models/*.joblib
 models/*.pkl
 models/*.pt
 models/*.json.gz
+models/*.ubj
 
 # ---------- Captured network traffic (may contain private data: IPs, URLs) ----------
 lab/pcaps/*.pcap
