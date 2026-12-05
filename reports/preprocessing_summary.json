@@ -1,0 +1,128 @@
+{
+  "features": [
+    "Destination Port",
+    "Flow Duration",
+    "Total Fwd Packets",
+    "Total Backward Packets",
+    "Total Length of Fwd Packets",
+    "Total Length of Bwd Packets",
+    "Fwd Packet Length Max",
+    "Fwd Packet Length Min",
+    "Fwd Packet Length Mean",
+    "Fwd Packet Length Std",
+    "Bwd Packet Length Max",
+    "Bwd Packet Length Min",
+    "Bwd Packet Length Mean",
+    "Bwd Packet Length Std",
+    "Min Packet Length",
+    "Max Packet Length",
+    "Packet Length Mean",
+    "Packet Length Std",
+    "Flow Bytes/s",
+    "Flow Packets/s",
+    "Fwd Packets/s",
+    "Bwd Packets/s",
+    "Down/Up Ratio",
+    "Flow IAT Mean",
+    "Flow IAT Std",
+    "Flow IAT Max",
+    "Flow IAT Min",
+    "Fwd IAT Total",
+    "Fwd IAT Mean",
+    "Fwd IAT Std",
+    "Fwd IAT Max",
+    "Fwd IAT Min",
+    "Bwd IAT Total",
+    "Bwd IAT Mean",
+    "Bwd IAT Std",
+    "Bwd IAT Max",
+    "Bwd IAT Min",
+    "Init_Win_bytes_forward",
+    "Init_Win_bytes_backward",
+    "act_data_pkt_fwd"
+  ],
+  "classes": [
+    "Benign",
+    "DoS",
+    "DDoS",
+    "PortScan",
+    "BruteForce",
+    "WebAttack",
+    "Bot"
+  ],
+  "cleaning_log": [
+    {
+      "step": "Loaded",
+      "removed": 0,
+      "remaining": 2830743
+    },
+    {
+      "step": "1. inf / NaN rows",
+      "removed": 2867,
+      "remaining": 2827876
+    },
+    {
+      "step": "2. impossible negative values",
+      "removed": 2890,
+      "remaining": 2824986
+    },
+    {
+      "step": "3. feature selection (columns only)",
+      "removed": 0,
+      "remaining": 2824986
+    },
+    {
+      "step": "4. rare classes set aside (holdout)",
+      "removed": 42,
+      "remaining": 2824944
+    },
+    {
+      "step": "5. duplicate rows",
+      "removed": 378439,
+      "remaining": 2446505
+    },
+    {
+      "step": "6. contradictory rows",
+      "removed": 1576,
+      "remaining": 2444929
+    }
+  ],
+  "split_sizes": {
+    "train": 1711450,
+    "val": 366739,
+    "test": 366740,
+    "rare_holdout": 42
+  },
+  "class_counts": {
+    "train": {
+      "Benign": 1414166,
+      "DoS": 135336,
+      "DDoS": 89594,
+      "PortScan": 63091,
+      "BruteForce": 6399,
+      "WebAttack": 1500,
+      "Bot": 1364,
+      "TOTAL": 1711450
+    },
+    "val": {
+      "Benign": 303036,
+      "DoS": 29000,
+      "DDoS": 19198,
+      "PortScan": 13519,
+      "BruteForce": 1372,
+      "WebAttack": 322,
+      "Bot": 292,
+      "TOTAL": 366739
+    },
+    "test": {
+      "Benign": 303036,
+      "DoS": 29001,
+      "DDoS": 19199,
+      "PortScan": 13520,
+      "BruteForce": 1371,
+      "WebAttack": 321,
+      "Bot": 292,
+      "TOTAL": 366740
+    }
+  }
+}
