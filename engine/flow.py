@@ -75,6 +75,7 @@ class Flow:
     bwd_win: int = -1
     fin_fwd: bool = False
     fin_bwd: bool = False
+    fwd_ack: bool = False        # did the initiator ever send an ACK? (no -> handshake never completed)
     ip_bytes: int = 0
     flag_counts: dict[str, int] = field(default_factory=lambda: dict.fromkeys(
         ["SYN", "ACK", "FIN", "RST", "PSH", "URG", "ECE"], 0))
@@ -109,6 +110,8 @@ class Flow:
                               ("PSH", PSH), ("URG", URG), ("ECE", ECE)):
                 if p.has(bit):
                     self.flag_counts[name] += 1
+            if fwd and p.has(ACK):
+                self.fwd_ack = True
             if p.has(FIN):
                 if fwd:
                     self.fin_fwd = True

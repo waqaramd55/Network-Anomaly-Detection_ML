@@ -61,3 +61,20 @@ def test_syn_flood_from_spoofed_sources():
     alerts = run(packets, FlowCorrelator(syn_flood_threshold=200))
     assert [a.label for a in alerts] == ["SYN flood"]
     assert alerts[0].dst_ip == "10.0.0.5" and alerts[0].severity == "critical"
+    assert alerts[0].evidence["distinct_sources"] >= 200          # spoofed: (almost) every SYN from a new IP
+
+
+def test_syn_flood_with_server_replies():
+    # Classic SYN flood: the server DOES answer SYN+ACK, the spoofed client never completes the handshake
+    packets = []
+    for i in range(250):
+        client = (f"172.16.{i // 250}.{i % 250 + 1}", 40000 + i)
+        packets += [pkt(i * 100, "c2s", 0, SYN, 512, client=client),
+                    pkt(i * 100 + 30, "s2c", 0, SYN | ACK, 64240, client=client)]
+    assert [a.label for a in run(packets, FlowCorrelator(syn_flood_threshold=200))] == ["SYN flood"]
+
+
+def test_port_scan_refusals_are_not_a_syn_flood():
+    # 300 probes answered by RST: refused connections, NOT half-open ones
+    alerts = run(scan(300), FlowCorrelator(port_threshold=20, syn_flood_threshold=200))
+    assert [a.label for a in alerts] == ["PortScan"]

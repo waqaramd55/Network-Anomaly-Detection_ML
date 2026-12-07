@@ -46,10 +46,11 @@ def is_probe(flow: Flow) -> bool:
 
 
 def is_half_open(flow: Flow) -> bool:
-    """TCP SYN sent but the handshake never completed (no reply at all, or only a RST)."""
-    if flow.proto != TCP_PROTO or not flow.flag_counts["SYN"]:
-        return False
-    return len(flow.bwd_lens) == 0 or flow.end_reason == "RST"
+    """Handshake abandoned by the initiator: it sent SYN but never the final ACK, and the target did
+    NOT refuse. (SYN answered by RST is a *refused* connection, e.g. a scan probe to a closed port,
+    not a half-open one.)"""
+    return (flow.proto == TCP_PROTO and flow.flag_counts["SYN"] > 0
+            and not flow.fwd_ack and flow.end_reason != "RST")
 
 
 class FlowCorrelator:
@@ -59,7 +60,7 @@ class FlowCorrelator:
         self.port_threshold, self.host_threshold = port_threshold, host_threshold
         self.syn_flood_threshold, self.cooldown = syn_flood_threshold, cooldown
         self.by_src: dict[str, deque] = defaultdict(deque)      # src -> (time, dst_ip, dst_port)
-        self.half_open_to: dict[str, deque] = defaultdict(deque)  # dst -> (time, src_ip)
+        self.half_open_to: dict[tuple, deque] = defaultdict(deque)  # (dst ip, dst port) -> (time, src_ip)
         self.last_alert: dict[tuple, float] = {}
 
     def _prune(self, q: deque, now: float) -> None:
@@ -99,14 +100,17 @@ class FlowCorrelator:
                     {"distinct_hosts": len(hosts), "port": flow.dst_port, "window_s": self.window}))
 
         if is_half_open(flow):
-            q = self.half_open_to[flow.dst_ip]
+            target = (flow.dst_ip, flow.dst_port)          # a flood hits one service; a scan spreads over many
+            q = self.half_open_to[target]
             q.append((now, flow.src_ip))
             self._prune(q, now)
-            if len(q) >= self.syn_flood_threshold and self._fire(("synflood", flow.dst_ip), now):
+            if len(q) >= self.syn_flood_threshold and self._fire(("synflood", *target), now):
                 sources = {s for _, s in q}
                 alerts.append(CorrelatedAlert(
                     "SYN flood", "critical", None, flow.dst_ip, now,
-                    f"{len(q)} half-open TCP connections to {flow.dst_ip} within {self.window:.0f} s "
-                    f"from {len(sources)} source(s)",
-                    {"half_open": len(q), "distinct_sources": len(sources), "window_s": self.window}))
+                    f"{len(q)} half-open TCP connections to {flow.dst_ip}:{flow.dst_port} within "
+                    f"{self.window:.0f} s from {len(sources)} source(s)"
+                    + (" (likely spoofed)" if len(sources) > len(q) / 2 else ""),
+                    {"half_open": len(q), "distinct_sources": len(sources), "port": flow.dst_port,
+                     "window_s": self.window}))
         return alerts
