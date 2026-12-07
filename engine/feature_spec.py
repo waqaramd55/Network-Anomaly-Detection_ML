@@ -78,6 +78,15 @@ FEATURES: dict[str, str] = {
 
 FEATURE_NAMES: list[str] = list(FEATURES)
 
+# Features that describe the MACHINES of the 2017 test network rather than attack behaviour.
+# SHAP (05_evaluate) showed the model leaning on them heavily ("shortcut learning"):
+#   - Destination Port: identifies the service; "port 21 = brute force" flags every FTP login
+#   - Init_Win_bytes_*: TCP initial window size, set by the operating system / TCP stack,
+#     effectively a fingerprint of the attacker and victim computers
+# 06_ablation measures what happens when the model is not allowed to use them.
+ENVIRONMENT_SPECIFIC: list[str] = ["Destination Port", "Init_Win_bytes_forward", "Init_Win_bytes_backward"]
+BEHAVIOUR_FEATURES: list[str] = [f for f in FEATURE_NAMES if f not in ENVIRONMENT_SPECIFIC]
+
 # Columns of CIC-IDS2017 we deliberately do NOT use, and why (documented for the report).
 EXCLUDED: dict[str, str] = {
     "Fwd PSH Flags / SYN Flag Count": "identical in all rows: mislabelled counters in CICFlowMeter",
