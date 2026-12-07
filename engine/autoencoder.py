@@ -73,12 +73,67 @@ class Standardiser:
 
 
 @torch.no_grad()
+def feature_errors(model: nn.Module, X_std: np.ndarray, device: str = "cpu",
+                   batch_size: int = 65536) -> np.ndarray:
+    """Squared reconstruction error of every feature of every flow, shape (n_flows, n_features).
+    Used to explain an anomaly: the features the network could NOT rebuild are the unusual ones."""
+    model.eval()
+    out = np.empty(X_std.shape, dtype=np.float64)
+    for start in range(0, len(X_std), batch_size):
+        x = torch.from_numpy(np.ascontiguousarray(X_std[start:start + batch_size])).to(device)
+        out[start:start + len(x)] = ((model(x) - x) ** 2).cpu().numpy()
+    return out
+
+
 def reconstruction_error(model: nn.Module, X_std: np.ndarray, device: str = "cpu",
                          batch_size: int = 65536) -> np.ndarray:
-    """Mean squared error between each flow and its reconstruction (one score per flow)."""
-    model.eval()
-    out = np.empty(len(X_std), dtype=np.float64)
-    for start in range(0, len(X_std), batch_size):
-        x = torch.from_numpy(X_std[start:start + batch_size]).to(device)
-        out[start:start + len(x)] = ((model(x) - x) ** 2).mean(dim=1).cpu().numpy()
-    return out
+    """Mean squared error between each flow and its reconstruction (one anomaly score per flow)."""
+    return feature_errors(model, X_std, device, batch_size).mean(axis=1)
+
+
+def train_autoencoder(X_train: np.ndarray, X_val: np.ndarray, device: str = "cpu", *,
+                      batch_size: int = 2048, max_epochs: int = 150, patience: int = 5,
+                      lr: float = 1e-3, seed: int = 42, log=print):
+    """Train on standardised BENIGN flows; early-stop on the benign validation loss.
+
+    Same procedure as notebooks/04_autoencoder.ipynb: Adam, MSE loss, learning rate halved
+    after 2 epochs without progress, stop after `patience` epochs without >0.1% improvement,
+    keep the best weights. Returns (model, history, train_seconds).
+    """
+    import copy
+    import time
+
+    torch.manual_seed(seed)
+    model = FlowAutoencoder(n_features=X_train.shape[1]).to(device)
+    optimiser = torch.optim.Adam(model.parameters(), lr=lr)
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimiser, mode="min", factor=0.5, patience=2)
+    loss_fn = nn.MSELoss()
+    X_t = torch.from_numpy(X_train).to(device)
+
+    history, best_loss, best_state, bad_epochs = [], float("inf"), None, 0
+    t0 = time.perf_counter()
+    for epoch in range(1, max_epochs + 1):
+        model.train()
+        perm = torch.randperm(len(X_t), device=device)
+        running = 0.0
+        for i in range(0, len(X_t), batch_size):
+            xb = X_t[perm[i:i + batch_size]]
+            optimiser.zero_grad()
+            loss = loss_fn(model(xb), xb)
+            loss.backward()
+            optimiser.step()
+            running += loss.item() * len(xb)
+        val_loss = float(reconstruction_error(model, X_val, device).mean())
+        lr_now = optimiser.param_groups[0]["lr"]
+        history.append({"epoch": epoch, "train_loss": running / len(X_t), "val_loss": val_loss, "lr": lr_now})
+        log(f"epoch {epoch:3d}  lr {lr_now:.6f}  train loss {running / len(X_t):.5f}  benign-val loss {val_loss:.5f}")
+        scheduler.step(val_loss)
+        if val_loss < best_loss * (1 - 1e-3):
+            best_loss, best_state, bad_epochs = val_loss, copy.deepcopy(model.state_dict()), 0
+        else:
+            bad_epochs += 1
+            if bad_epochs >= patience:
+                log(f"Early stopping: no improvement for {patience} epochs")
+                break
+    model.load_state_dict(best_state)
+    return model, history, time.perf_counter() - t0

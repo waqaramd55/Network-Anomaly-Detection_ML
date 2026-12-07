@@ -30,6 +30,10 @@ from .packet import ACK, FIN, PSH, RST, SYN, URG, ECE, TCP_PROTO, PacketInfo
 ACTIVE_TIMEOUT = 120.0     # seconds, same as CICFlowMeter's default flow timeout
 IDLE_TIMEOUT = 120.0       # seconds; lower it for faster reporting at the cost of training fidelity
 CLOSED_GRACE = 2.0         # seconds to swallow the last ACKs after a FIN/RST close
+HANDSHAKE_TIMEOUT = 5.0    # seconds: a TCP flow that only sent SYNs and got NO reply is closed ("no_reply").
+                           # Without this, half-open connections (SYN flood, scans of filtered ports) would
+                           # wait for the 120 s idle timeout before anyone sees them. These flows have no
+                           # reply packets, so they never match the training data's scorable flows anyway.
 
 Endpoint = tuple[str, int]
 FlowKey = tuple[Endpoint, Endpoint, int]
@@ -123,6 +127,12 @@ class Flow:
     @property
     def duration_us(self) -> float:
         return self.all_times[-1] - self.all_times[0]
+
+    @property
+    def is_unanswered_syn(self) -> bool:
+        """TCP connection attempt with no reply at all: every packet so far is a forward SYN."""
+        return (self.proto == TCP_PROTO and not self.bwd_lens
+                and self.flag_counts["SYN"] == len(self.fwd_lens))
 
     @property
     def is_scorable(self) -> bool:
@@ -245,7 +255,9 @@ class FlowTable:
     def expire(self, now: float) -> None:
         """Close flows that have been idle or alive too long. Call periodically (e.g. every second)."""
         for key, flow in list(self.flows.items()):
-            if now - flow.last_seen > self.idle_timeout:
+            if flow.is_unanswered_syn and now - flow.last_seen > HANDSHAKE_TIMEOUT:
+                self._finish(key, "no_reply")
+            elif now - flow.last_seen > self.idle_timeout:
                 self._finish(key, "idle_timeout")
             elif now - flow.start > self.active_timeout:
                 self._finish(key, "active_timeout")

@@ -195,6 +195,21 @@ def test_idle_flow_expires():
     assert len(finished) == 1 and finished[0].end_reason == "idle_timeout"
 
 
+def test_unanswered_syn_closes_after_handshake_timeout():
+    # SYN + one retransmission 1 s later, never answered (SYN flood / filtered port)
+    table, finished = run([pkt(0, "c2s", 0, SYN, 1024), pkt(1_000_000, "c2s", 0, SYN, 1024)])
+    table.expire(now=T0 + 4)            # 3 s since the last SYN: still waiting
+    assert not finished
+    table.expire(now=T0 + 6.5)          # 5.5 s since the last SYN: give up
+    assert len(finished) == 1 and finished[0].end_reason == "no_reply"
+
+
+def test_answered_connection_is_not_closed_by_handshake_timeout():
+    table, finished = run(HANDSHAKE[:3])        # SYN, SYN+ACK, ACK: handshake complete, then quiet
+    table.expire(now=T0 + 10)
+    assert not finished                          # only the normal idle timeout applies
+
+
 # --------------------------------------------------------------------------- UDP
 def test_udp_dns_exchange():
     client, dns = ("192.168.1.10", 53000), ("8.8.8.8", 53)
