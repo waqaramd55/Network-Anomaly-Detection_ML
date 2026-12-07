@@ -28,13 +28,19 @@ def list_interfaces() -> list[dict]:
     return sorted(out, key=lambda d: (d["ip"] == "" or d["ip"].startswith("169.254"), d["name"]))
 
 
-def read_pcap(path: str | Path) -> Iterator[PacketInfo]:
-    """Stream packets from a .pcap / .pcapng file one at a time (works for files bigger than RAM)."""
+def read_pcap(path: str | Path, progress: Callable[[int], None] | None = None,
+              every: int = 2000) -> Iterator[PacketInfo]:
+    """Stream packets from a .pcap / .pcapng file one at a time (works for files bigger than RAM).
+
+    progress: optional callback, called every `every` packets with the number of bytes read so far
+    (the dashboard turns it into a progress bar)."""
     # scapy.all (not just scapy.utils) registers the link-layer decoders: without them a capture's
     # link type 1 (Ethernet) is unknown and every frame would be read as raw bytes.
     from scapy.all import PcapReader
     with PcapReader(str(path)) as reader:
-        for pkt in reader:
+        for i, pkt in enumerate(reader, 1):
+            if progress is not None and i % every == 0:
+                progress(reader.f.tell())
             info = parse_packet(pkt)
             if info is not None:
                 yield info

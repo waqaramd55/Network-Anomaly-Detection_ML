@@ -1,0 +1,417 @@
+"""
+The engine service: runs ONE analysis session at a time and keeps what the dashboard shows.
+
+    session = live capture on an interface   (needs administrator rights)
+            | a PCAP file uploaded by the user
+            | the synthetic demo capture      (safe, works without administrator rights)
+
+Threads
+    The packets are processed in a background thread (Scapy's sniffer thread, or a worker thread
+    reading the PCAP), while the web server answers requests in its own threads and event loop.
+    Shared state is protected by locks, and events cross into the asyncio event loop with
+    loop.call_soon_threadsafe, the one thread-safe way to hand work to an asyncio loop.
+
+Back-pressure
+    Every WebSocket client has a bounded queue. If a client cannot keep up (a 50 MB PCAP produces
+    flows much faster than a browser can draw them), new events for that client are dropped and
+    counted, instead of letting memory grow without limit. The dashboard can always re-read the
+    full state through the REST API.
+"""
+from __future__ import annotations
+
+import asyncio
+import importlib.util
+import math
+import threading
+import time
+from collections import Counter, OrderedDict
+from pathlib import Path
+
+from engine.cli import is_admin
+from engine.correlator import FlowCorrelator
+from engine.detector import MODEL_DIR, VARIANTS, Detector
+from engine.flow import IDLE_TIMEOUT
+from engine.packet import PacketInfo
+from engine.pipeline import Pipeline
+from engine.sniffer import LiveCapture, list_interfaces, read_pcap
+
+from .store import AlertStore
+
+ROOT = Path(__file__).resolve().parent.parent
+MAX_FLOWS = 5000                 # most recent flows kept in memory for the flow explorer
+MAX_TIMELINE_KEYS = 86_400       # one bucket per second of traffic: at most one day
+QUEUE_SIZE = 2000                # per WebSocket client
+SEVERITIES = ("none", "low", "medium", "high", "critical")
+
+
+class EngineError(Exception):
+    """An error the API reports to the client, with an HTTP status code."""
+
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.status = status
+
+
+def clean(o):
+    """Make a value JSON-safe: numpy scalars -> Python numbers, NaN / infinity -> None."""
+    if isinstance(o, float):
+        return o if math.isfinite(o) else None
+    if isinstance(o, dict):
+        return {k: clean(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [clean(v) for v in o]
+    if hasattr(o, "item") and not isinstance(o, (str, bytes)):
+        return clean(o.item())
+    return o
+
+
+def compact(flow_event: dict) -> dict:
+    """A flow without its 40 features and class probabilities: what the live table needs."""
+    v = flow_event["verdict"]
+    return {**{k: x for k, x in flow_event.items() if k != "features"},
+            "verdict": {k: v[k] for k in ("label", "is_alert", "severity", "source", "confidence", "anomaly_score")}}
+
+
+class SessionData:
+    """In-memory view of the current session: recent flows, traffic timeline, top talkers."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.flows: OrderedDict[int, dict] = OrderedDict()
+        self.timeline: dict[int, list[int]] = {}          # second -> [packets, ip bytes, flows, alerts]
+        self.src_bytes: Counter = Counter()               # who sends the most traffic
+        self.dst_ports: Counter = Counter()               # which services are used
+        self.protocols: Counter = Counter()
+        self.severities: Counter = Counter()
+
+    def _bucket(self, ts: float) -> list[int]:
+        s = int(ts)
+        b = self.timeline.get(s)
+        if b is None:
+            b = self.timeline[s] = [0, 0, 0, 0]
+            while len(self.timeline) > MAX_TIMELINE_KEYS:
+                self.timeline.pop(next(iter(self.timeline)))
+        return b
+
+    def add_packet(self, p: PacketInfo) -> None:
+        with self.lock:
+            b = self._bucket(p.ts)
+            b[0] += 1
+            b[1] += p.ip_len
+
+    def add_flow(self, e: dict) -> None:
+        with self.lock:
+            self.flows[e["id"]] = e
+            if len(self.flows) > MAX_FLOWS:
+                self.flows.popitem(last=False)
+            self._bucket(e["end"])[2] += 1
+            self.src_bytes[e["src_ip"]] += e["ip_bytes"]
+            self.dst_ports[f"{e['protocol']}/{e['dst_port']}"] += 1
+            self.protocols[e["protocol"]] += 1
+
+    def add_alert(self, a: dict) -> None:
+        with self.lock:
+            self._bucket(a["time"])[3] += 1
+            self.severities[a["severity"]] += 1
+
+    def timeline_points(self, points: int) -> dict:
+        """Timeline resampled to at most `points` buckets, gaps filled with zeros (for charts)."""
+        with self.lock:
+            if not self.timeline:
+                return {"bucket_s": 1, "points": []}
+            keys = sorted(self.timeline)
+            start, end = keys[0], keys[-1]
+            width = max(1, math.ceil((end - start + 1) / points))
+            out: dict[int, list[int]] = {}
+            for k in keys:
+                slot = start + (k - start) // width * width
+                acc = out.setdefault(slot, [0, 0, 0, 0])
+                for i, v in enumerate(self.timeline[k]):
+                    acc[i] += v
+        series = []
+        for slot in range(start, end + 1, width):
+            pk, by, fl, al = out.get(slot, (0, 0, 0, 0))
+            series.append({"t": slot, "packets": pk, "bytes": by, "flows": fl, "alerts": al})
+        return {"bucket_s": width, "points": series}
+
+    def top(self, n: int = 10) -> dict:
+        with self.lock:
+            return {"sources": [{"ip": ip, "bytes": b} for ip, b in self.src_bytes.most_common(n)],
+                    "ports": [{"service": s, "flows": c} for s, c in self.dst_ports.most_common(n)],
+                    "protocols": dict(self.protocols),
+                    "severities": {s: self.severities.get(s, 0) for s in SEVERITIES[1:]}}
+
+    def list_flows(self, *, label=None, alerts_only=False, ip=None, protocol=None, limit=100, offset=0):
+        with self.lock:
+            items = list(reversed(self.flows.values()))             # newest first
+        if label:
+            items = [e for e in items if e["verdict"]["label"] == label]
+        if alerts_only:
+            items = [e for e in items if e["verdict"]["is_alert"]]
+        if ip:
+            items = [e for e in items if ip in (e["src_ip"], e["dst_ip"])]
+        if protocol:
+            items = [e for e in items if e["protocol"] == protocol.upper()]
+        return len(items), [compact(e) for e in items[offset:offset + limit]]
+
+    def get_flow(self, flow_id: int) -> dict | None:
+        with self.lock:
+            return self.flows.get(flow_id)
+
+
+class Engine:
+    def __init__(self, db_path: str | Path, model_dir: Path = MODEL_DIR):
+        self.store = AlertStore(db_path)
+        self.model_dir = model_dir
+        self.settings = {"model": "behaviour", "threshold": None, "live_idle_timeout": 30.0}
+        self._detectors: dict[str, Detector] = {}
+        self._lock = threading.RLock()
+        self.session: dict | None = None
+        self.data = SessionData()
+        self.pipeline: Pipeline | None = None
+        self._capture: LiveCapture | None = None
+        self._worker: threading.Thread | None = None
+        self._stop = threading.Event()
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._subscribers: set[asyncio.Queue] = set()
+        self.dropped_events = 0
+        self._last_progress = 0.0
+
+    # ------------------------------------------------------------------ models
+    def detector(self, variant: str) -> Detector:
+        """Loading a model takes ~1 s, so each variant is loaded once and then reused."""
+        if variant not in VARIANTS:
+            raise EngineError(f"unknown model {variant!r}")
+        with self._lock:
+            if variant not in self._detectors:
+                self._detectors[variant] = Detector(variant, self.model_dir)
+            return self._detectors[variant]
+
+    def update_settings(self, model: str | None = None, threshold: float | None = None,
+                        reset_threshold: bool = False, live_idle_timeout: float | None = None) -> dict:
+        with self._lock:
+            if model is not None:
+                if self.running:
+                    raise EngineError("stop the running session before switching the model", 409)
+                self.detector(model)                                 # validates and preloads
+                if model != self.settings["model"]:
+                    self.settings["threshold"] = None                # thresholds belong to one model
+                self.settings["model"] = model
+            if reset_threshold:
+                self.settings["threshold"] = None
+            elif threshold is not None:
+                self.settings["threshold"] = float(threshold)
+            if live_idle_timeout is not None:
+                self.settings["live_idle_timeout"] = float(live_idle_timeout)
+            # the threshold takes effect immediately, even during a running session
+            d = self.detector(self.settings["model"])
+            d.threshold = self.settings["threshold"] if self.settings["threshold"] is not None else d.default_threshold
+            return self.get_settings()
+
+    def get_settings(self) -> dict:
+        d = self.detector(self.settings["model"])
+        return {**self.settings, "effective_threshold": d.threshold, "default_threshold": d.default_threshold}
+
+    def model_info(self) -> dict:
+        d = self.detector(self.settings["model"])
+        return {"variant": d.variant, "available": list(VARIANTS), "features": d.features, "classes": d.classes,
+                "n_trees": d.n_trees, "threshold": d.threshold, "default_threshold": d.default_threshold,
+                "autoencoder": d.ae.config}
+
+    # ------------------------------------------------------------------ status
+    @property
+    def running(self) -> bool:
+        return self.session is not None and self.session["state"] in ("starting", "running", "stopping")
+
+    def status(self) -> dict:
+        with self._lock:
+            return {"session": dict(self.session) if self.session else None, "busy": self.running,
+                    "admin": is_admin(), "settings": dict(self.settings), "dropped_events": self.dropped_events}
+
+    def stats(self, points: int = 120) -> dict:
+        p = self.pipeline
+        snap = p.snapshot() if p else {"packets": 0, "ip_bytes": 0, "tcp_packets": 0, "udp_packets": 0,
+                                        "flows": 0, "alerts": 0, "first_ts": None, "last_ts": None,
+                                        "flow_labels": {}, "alert_labels": {}}
+        span = (snap["last_ts"] - snap["first_ts"]) if snap["first_ts"] is not None else 0.0
+        return clean({**snap, "span_s": span,
+                      "bits_per_s": snap["ip_bytes"] * 8 / span if span > 0 else 0.0,
+                      "packets_per_s": snap["packets"] / span if span > 0 else 0.0,
+                      "session": dict(self.session) if self.session else None,
+                      "timeline": self.data.timeline_points(points), **self.data.top()})
+
+    # ------------------------------------------------------------------ sessions
+    def _begin(self, kind: str, source: str, idle: float) -> None:
+        """Prepare a new session. Caller holds self._lock."""
+        if self.running:
+            raise EngineError(f"a {self.session['kind']} session is already running: stop it first", 409)
+        variant = self.settings["model"]
+        d = self.detector(variant)
+        d.threshold = self.settings["threshold"] if self.settings["threshold"] is not None else d.default_threshold
+        now = time.time()
+        sid = self.store.create_session(kind, source, variant, d.threshold, now)
+        self.session = {"id": sid, "kind": kind, "source": source, "model": variant, "threshold": d.threshold,
+                        "idle_timeout": idle, "started": now, "ended": None, "state": "starting",
+                        "progress": None, "error": None}
+        self.data = SessionData()
+        self.pipeline = Pipeline(d, FlowCorrelator(), on_flow=self._on_flow, on_alert=self._on_alert,
+                                 idle_timeout=idle)
+        self._stop.clear()
+
+    def _end(self, state: str, error: str | None = None) -> None:
+        with self._lock:
+            s = self.session
+            snap = self.pipeline.snapshot()
+            s.update(state=state, ended=time.time(), error=error)
+            if state == "finished":
+                s["progress"] = 1.0
+            self.store.end_session(s["id"], s["ended"], state, snap["packets"], snap["flows"], snap["alerts"], error)
+        self.publish({"type": "status", "data": self.status()})
+
+    def start_live(self, iface: str) -> dict:
+        if not is_admin():
+            raise EngineError("live capture needs administrator rights: start the server from a "
+                              "'Run as administrator' terminal", 403)
+        names = {i["name"] for i in list_interfaces()}
+        if iface not in names:
+            raise EngineError(f"unknown interface {iface!r}", 404)
+        with self._lock:
+            self._begin("live", iface, self.settings["live_idle_timeout"])
+            self._capture = LiveCapture(iface, self._on_packet)
+            try:
+                self._capture.start()
+            except Exception as exc:                         # e.g. Npcap not installed
+                self._end("failed", f"capture could not start: {exc}")
+                raise EngineError(f"capture could not start: {exc}", 500) from exc
+            self.session["state"] = "running"
+            self._worker = threading.Thread(target=self._live_loop, name="live-ticker", daemon=True)
+            self._worker.start()
+        self.publish({"type": "status", "data": self.status()})
+        return self.status()
+
+    def _live_loop(self) -> None:
+        # flows end on timeouts too, so the clock must advance even when no packets arrive
+        while not self._stop.wait(1.0):
+            self.pipeline.tick()
+        try:
+            self._capture.stop()
+            self.pipeline.finish()
+            self._end("stopped")
+        except Exception as exc:
+            self._end("failed", str(exc))
+
+    def start_pcap(self, path: str | Path, name: str, kind: str = "pcap", delete_after: bool = False) -> dict:
+        path = Path(path)
+        with self._lock:
+            try:
+                self._begin(kind, name, IDLE_TIMEOUT)     # same timeouts as CICFlowMeter used for training
+            except Exception:
+                if delete_after:
+                    path.unlink(missing_ok=True)
+                raise
+            self.session.update(state="running", progress=0.0)
+            self._worker = threading.Thread(target=self._pcap_loop, args=(path, delete_after),
+                                            name="pcap-reader", daemon=True)
+            self._worker.start()
+        self.publish({"type": "status", "data": self.status()})
+        return self.status()
+
+    def _pcap_loop(self, path: Path, delete_after: bool) -> None:
+        total = max(path.stat().st_size, 1)
+
+        def progress(done: int) -> None:
+            self.session["progress"] = min(done / total, 0.99)
+            now = time.monotonic()
+            if now - self._last_progress > 0.5:            # at most two progress messages per second
+                self._last_progress = now
+                self.publish({"type": "status", "data": self.status()})
+
+        try:
+            for pkt in read_pcap(path, progress=progress):
+                if self._stop.is_set():
+                    break
+                self._on_packet(pkt)
+            self.pipeline.finish()
+            self._end("stopped" if self._stop.is_set() else "finished")
+        except Exception as exc:                            # corrupt or truncated capture file
+            self._end("failed", f"could not read the capture: {exc}")
+        finally:
+            if delete_after:
+                path.unlink(missing_ok=True)
+
+    def start_demo(self) -> dict:
+        """Analyse the synthetic demo capture (normal traffic + port scan + spoofed SYN flood)."""
+        path = ROOT / "lab" / "pcaps" / "demo_synthetic.pcap"
+        if not path.exists():
+            spec = importlib.util.spec_from_file_location("make_demo_pcap", ROOT / "lab" / "make_demo_pcap.py")
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mod.main(path)
+        return self.start_pcap(path, path.name, kind="demo")
+
+    def stop(self, timeout: float = 15.0) -> dict:
+        with self._lock:
+            if not self.running:
+                raise EngineError("no session is running", 409)
+            self.session["state"] = "stopping"
+            self._stop.set()
+            worker = self._worker
+        if worker is not None:
+            worker.join(timeout)
+        return self.status()
+
+    def shutdown(self) -> None:
+        if self.running:
+            self.stop()
+        self.store.close()
+
+    # ------------------------------------------------------------------ pipeline callbacks (worker thread)
+    def _on_packet(self, p: PacketInfo) -> None:
+        self.data.add_packet(p)
+        self.pipeline.process(p)
+
+    def _on_flow(self, event: dict) -> None:
+        event = clean(event)
+        self.data.add_flow(event)
+        self.publish({"type": "flow", "data": compact(event)})
+
+    def _on_alert(self, alert: dict) -> None:
+        alert = clean(alert)
+        sid = self.session["id"]
+        alert.update(id=self.store.add_alert(sid, alert), session_id=sid, status="new")
+        self.data.add_alert(alert)
+        self.publish({"type": "alert", "data": alert})
+
+    # ------------------------------------------------------------------ WebSocket fan-out
+    def attach_loop(self, loop: asyncio.AbstractEventLoop) -> None:
+        self._loop = loop
+
+    def subscribe(self) -> asyncio.Queue:
+        q: asyncio.Queue = asyncio.Queue(maxsize=QUEUE_SIZE)
+        self._subscribers.add(q)
+        return q
+
+    def unsubscribe(self, q: asyncio.Queue) -> None:
+        self._subscribers.discard(q)
+
+    @property
+    def subscribers(self) -> int:
+        return len(self._subscribers)
+
+    def publish(self, message: dict) -> None:
+        """Callable from ANY thread: hands the message to the event loop, which queues it per client."""
+        loop = self._loop
+        if loop is None or not self._subscribers:
+            return
+        try:
+            loop.call_soon_threadsafe(self._fanout, message)
+        except RuntimeError:                                 # event loop already closed (shutdown)
+            pass
+
+    def _fanout(self, message: dict) -> None:
+        for q in list(self._subscribers):
+            try:
+                q.put_nowait(message)
+            except asyncio.QueueFull:
+                self.dropped_events += 1
+

@@ -29,7 +29,7 @@ scapy               # packet capture and header parsing (uses Npcap on Windows)
 fastapi             # REST API + WebSocket server
 uvicorn[standard]   # the server that runs FastAPI
 python-multipart    # lets the API receive uploaded PCAP files
-sqlmodel            # stores flows and alerts in a SQLite database
+httpx               # HTTP client used by FastAPI's TestClient in the API tests
 
 # ---------- Testing ----------
 pytest              # automated tests (e.g. checks the feature extractor is correct)

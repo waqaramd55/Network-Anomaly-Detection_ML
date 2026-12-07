@@ -60,6 +60,28 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
+### Running
+
+```powershell
+.venv\Scripts\python.exe -m pytest -q                    # all tests
+.venv\Scripts\python.exe -m engine pcap capture.pcap     # analyse a capture from the command line
+.venv\Scripts\python.exe -m backend                      # API on http://127.0.0.1:8000 (docs at /docs)
+```
+
+Live capture (CLI `engine live` or the dashboard) needs a terminal opened with **Run as administrator**.
+
+#### API overview
+
+| Method & path | Purpose |
+|---|---|
+| `GET /api/session`, `GET /api/sessions` | current session status, history |
+| `POST /api/session/live` · `/pcap` · `/demo` · `/stop` | start live capture, upload a capture, run the synthetic demo, stop |
+| `GET /api/stats` | counters, traffic timeline, top talkers, label and severity breakdown |
+| `GET /api/flows`, `GET /api/flows/{id}` | recent flows (filterable), one flow with its 40 features |
+| `GET /api/alerts`, `GET/PATCH /api/alerts/{id}` | alerts (stored in SQLite), triage status |
+| `GET/PUT /api/settings`, `GET /api/model`, `GET /api/reports/{name}` | model and threshold, training metrics |
+| `WS /ws` | live push of `flow`, `alert`, `status` and `stats` events |
+
 ### Dataset
 
 This project uses **CIC-IDS2017** from the Canadian Institute for Cybersecurity, University of New

@@ -41,6 +41,8 @@ lab/pcaps/*.pcapng
 
 # ---------- Runtime database (alerts, flows) ----------
 *.db
+*.db-shm
+*.db-wal
 *.sqlite3
 
 # ---------- Frontend ----------

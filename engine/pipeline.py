@@ -69,6 +69,11 @@ class Pipeline:
             self.table.flush()
             self._score()
 
+    def snapshot(self) -> dict:
+        """Consistent copy of the counters, safe to call from another thread (e.g. the web server)."""
+        with self._lock:
+            return {**self.stats, "flow_labels": dict(self.flow_labels), "alert_labels": dict(self.alert_labels)}
+
     # ------------------------------------------------------------------ internals
     def _flow_ended(self, flow: Flow) -> None:
         self._pending.append(flow)
