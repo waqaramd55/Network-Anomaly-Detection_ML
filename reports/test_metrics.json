@@ -1,0 +1,281 @@
+{
+  "test_set_size": 366740,
+  "xgboost": {
+    "accuracy": 0.9993046845176419,
+    "macro_f1": 0.9683360602790987,
+    "detection_rate": 0.9994034911465528,
+    "false_positive_rate": 0.0006566876542720997,
+    "roc_auc_attack_vs_benign": 0.9999884393648033,
+    "pr_auc_attack_vs_benign": 0.9999497801049287
+  },
+  "per_class": {
+    "Benign": {
+      "precision": 0.999874535699546,
+      "recall": 0.9993433123457279,
+      "f1": 0.999608853445473,
+      "support": 303036
+    },
+    "DoS": {
+      "precision": 0.9987596471885336,
+      "recall": 0.9995517395951864,
+      "f1": 0.9991555364067213,
+      "support": 29001,
+      "roc_auc": 0.9999988054337665,
+      "pr_auc": 0.9999862888596172
+    },
+    "DDoS": {
+      "precision": 0.9997395426368704,
+      "recall": 0.9996353976769623,
+      "f1": 0.9996874674445255,
+      "support": 19199,
+      "roc_auc": 0.9999982314564683,
+      "pr_auc": 0.9999798236751246
+    },
+    "PortScan": {
+      "precision": 0.9960920218256895,
+      "recall": 0.9991863905325444,
+      "f1": 0.9976368067351008,
+      "support": 13520,
+      "roc_auc": 0.9999425456970846,
+      "pr_auc": 0.9993310151751572
+    },
+    "BruteForce": {
+      "precision": 1.0,
+      "recall": 0.9985412107950401,
+      "f1": 0.9992700729927008,
+      "support": 1371,
+      "roc_auc": 1.0,
+      "pr_auc": 1.0
+    },
+    "WebAttack": {
+      "precision": 0.9666666666666667,
+      "recall": 0.9937694704049844,
+      "f1": 0.9800307219662059,
+      "support": 321,
+      "roc_auc": 0.9999968500388695,
+      "pr_auc": 0.9952124985179729
+    },
+    "Bot": {
+      "precision": 0.7075718015665796,
+      "recall": 0.928082191780822,
+      "f1": 0.802962962962963,
+      "support": 292,
+      "roc_auc": 0.9999321933733034,
+      "pr_auc": 0.9327269036482465
+    }
+  },
+  "confusion_matrix": {
+    "labels": [
+      "Benign",
+      "DoS",
+      "DDoS",
+      "PortScan",
+      "BruteForce",
+      "WebAttack",
+      "Bot"
+    ],
+    "matrix": [
+      [
+        302837,
+        27,
+        3,
+        53,
+        0,
+        4,
+        112
+      ],
+      [
+        6,
+        28988,
+        2,
+        0,
+        0,
+        5,
+        0
+      ],
+      [
+        6,
+        1,
+        19192,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        2,
+        7,
+        0,
+        13509,
+        0,
+        2,
+        0
+      ],
+      [
+        2,
+        0,
+        0,
+        0,
+        1369,
+        0,
+        0
+      ],
+      [
+        1,
+        1,
+        0,
+        0,
+        0,
+        319,
+        0
+      ],
+      [
+        21,
+        0,
+        0,
+        0,
+        0,
+        0,
+        271
+      ]
+    ]
+  },
+  "hybrid": {
+    "XGBoost": {
+      "detection rate": 0.9994034911465528,
+      "false-positive rate": 0.0006566876542720997,
+      "missed attacks": 38.0,
+      "false alarms": 199.0
+    },
+    "Autoencoder": {
+      "detection rate": 0.020014441793293983,
+      "false-positive rate": 0.000930582505048905,
+      "missed attacks": 62429.0,
+      "false alarms": 282.0
+    },
+    "Hybrid (OR)": {
+      "detection rate": 0.9994034911465528,
+      "false-positive rate": 0.0015872701593210047,
+      "missed attacks": 38.0,
+      "false alarms": 481.0
+    }
+  },
+  "per_label": {
+    "Benign / BENIGN": {
+      "flows": 303036.0,
+      "correct_class": 0.9993433123457279,
+      "flagged_as_attack": 0.0006566876542720997
+    },
+    "DoS / DoS GoldenEye": {
+      "flows": 1602.0,
+      "correct_class": 0.9987515605493134,
+      "flagged_as_attack": 0.9987515605493134
+    },
+    "DoS / DoS Hulk": {
+      "flows": 25839.0,
+      "correct_class": 0.9998064940593676,
+      "flagged_as_attack": 0.9998838964356206
+    },
+    "DoS / DoS Slowhttptest": {
+      "flows": 738.0,
+      "correct_class": 0.997289972899729,
+      "flagged_as_attack": 1.0
+    },
+    "DoS / DoS slowloris": {
+      "flows": 822.0,
+      "correct_class": 0.9951338199513382,
+      "flagged_as_attack": 0.9987834549878345
+    },
+    "DDoS / DDoS": {
+      "flows": 19199.0,
+      "correct_class": 0.9996353976769623,
+      "flagged_as_attack": 0.9996874837231106
+    },
+    "PortScan / PortScan": {
+      "flows": 13520.0,
+      "correct_class": 0.9991863905325444,
+      "flagged_as_attack": 0.9998520710059171
+    },
+    "BruteForce / FTP - Patator": {
+      "flows": 890.0,
+      "correct_class": 0.998876404494382,
+      "flagged_as_attack": 0.998876404494382
+    },
+    "BruteForce / SSH - Patator": {
+      "flows": 481.0,
+      "correct_class": 0.997920997920998,
+      "flagged_as_attack": 0.997920997920998
+    },
+    "WebAttack / Web Attack - Brute Force": {
+      "flows": 219.0,
+      "correct_class": 1.0,
+      "flagged_as_attack": 1.0
+    },
+    "WebAttack / Web Attack - Sql Injection": {
+      "flows": 2.0,
+      "correct_class": 1.0,
+      "flagged_as_attack": 1.0
+    },
+    "WebAttack / Web Attack - XSS": {
+      "flows": 100.0,
+      "correct_class": 0.98,
+      "flagged_as_attack": 0.99
+    },
+    "Bot / Bot": {
+      "flows": 292.0,
+      "correct_class": 0.928082191780822,
+      "flagged_as_attack": 0.928082191780822
+    }
+  },
+  "shap_global_top_features": {
+    "Benign": [
+      "Destination Port",
+      "Init_Win_bytes_backward",
+      "Fwd Packet Length Mean",
+      "Fwd Packet Length Max",
+      "Bwd Packet Length Std"
+    ],
+    "DoS": [
+      "Init_Win_bytes_backward",
+      "Flow IAT Max",
+      "Destination Port",
+      "Bwd Packet Length Std",
+      "Flow Packets/s"
+    ],
+    "DDoS": [
+      "Total Length of Bwd Packets",
+      "act_data_pkt_fwd",
+      "Fwd Packet Length Mean",
+      "Fwd Packet Length Max",
+      "Total Length of Fwd Packets"
+    ],
+    "PortScan": [
+      "Total Length of Fwd Packets",
+      "Init_Win_bytes_forward",
+      "Bwd Packets/s",
+      "Packet Length Mean",
+      "Flow Bytes/s"
+    ],
+    "BruteForce": [
+      "Destination Port",
+      "Total Backward Packets",
+      "Fwd Packet Length Mean",
+      "Packet Length Mean",
+      "Fwd IAT Min"
+    ],
+    "WebAttack": [
+      "Init_Win_bytes_backward",
+      "Max Packet Length",
+      "Fwd IAT Min",
+      "Destination Port",
+      "Flow IAT Max"
+    ],
+    "Bot": [
+      "Destination Port",
+      "Init_Win_bytes_backward",
+      "Init_Win_bytes_forward",
+      "Bwd Packet Length Max",
+      "Flow IAT Min"
+    ]
+  }
+}
