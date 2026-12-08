@@ -1,0 +1,94 @@
+// Typed REST client for the FastAPI backend. Paths are relative ("/api/..."), so the same code
+// works behind Vite's dev proxy and when the backend serves the built dashboard itself.
+import type {
+  Alert, AlertStatus, FlowDetail, FlowSummary, NetInterface, Page, Session, Settings, Stats, Status,
+} from "./types";
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, init);
+  } catch {
+    throw new ApiError(0, "Backend not reachable. Is the API server running (python -m backend)?");
+  }
+  if (!res.ok) {
+    let message = res.statusText;
+    try {
+      const body = await res.json();
+      if (typeof body.detail === "string") message = body.detail;
+      else if (Array.isArray(body.detail)) message = body.detail.map((d: { msg: string }) => d.msg).join("; ");
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError(res.status, message);
+  }
+  return res.json() as Promise<T>;
+}
+
+const json = (method: string, body?: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+function query(params: Record<string, string | number | boolean | undefined | null>): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "") q.set(k, String(v));
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
+
+export interface FlowQuery {
+  label?: string;
+  alerts_only?: boolean;
+  ip?: string;
+  protocol?: "TCP" | "UDP";
+  limit?: number;
+  offset?: number;
+}
+
+export interface AlertQuery {
+  session_id?: number;
+  severity?: string;
+  label?: string;
+  status?: AlertStatus;
+  ip?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export const api = {
+  health: () => request<{ status: string; version: string }>("/api/health"),
+  status: () => request<Status>("/api/session"),
+  sessions: (limit = 50) => request<(Session & { packets: number; flows: number; alerts: number })[]>(
+    `/api/sessions${query({ limit })}`),
+  interfaces: () => request<{ admin: boolean; interfaces: NetInterface[] }>("/api/interfaces"),
+
+  startDemo: () => request<Status>("/api/session/demo", { method: "POST" }),
+  startLive: (iface: string) => request<Status>("/api/session/live", json("POST", { iface })),
+  stop: () => request<Status>("/api/session/stop", { method: "POST" }),
+  uploadPcap: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<Status>("/api/session/pcap", { method: "POST", body: form });
+  },
+
+  stats: (points = 120) => request<Stats>(`/api/stats${query({ points })}`),
+  flows: (q: FlowQuery = {}) => request<Page<FlowSummary>>(`/api/flows${query({ ...q })}`),
+  flow: (id: number) => request<FlowDetail>(`/api/flows/${id}`),
+  alerts: (q: AlertQuery = {}) => request<Page<Alert>>(`/api/alerts${query({ ...q })}`),
+  alert: (id: number) => request<Alert & { flow: FlowDetail | null }>(`/api/alerts/${id}`),
+  setAlertStatus: (id: number, status: AlertStatus) => request<Alert>(`/api/alerts/${id}`, json("PATCH", { status })),
+
+  settings: () => request<Settings & { effective_threshold: number; default_threshold: number }>("/api/settings"),
+  putSettings: (body: Partial<Settings> & { reset_threshold?: boolean }) =>
+    request<Settings & { effective_threshold: number; default_threshold: number }>("/api/settings", json("PUT", body)),
+  model: () => request<Record<string, unknown>>("/api/model"),
+  report: <T = Record<string, unknown>>(name: string) => request<T>(`/api/reports/${name}`),
+};

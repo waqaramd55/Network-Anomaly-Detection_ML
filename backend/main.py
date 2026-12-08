@@ -26,7 +26,7 @@ from typing import Literal
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -226,8 +226,19 @@ def create_app(db_path: str | Path = DEFAULT_DB, preload: bool = True, stats_int
             engine.unsubscribe(q)
 
     # ------------------------------------------------------------ the built dashboard (Step 15+)
+    # The dashboard is a single-page app: the browser asks for /alerts, /traffic... and React's
+    # router draws the page. So every unknown non-API path returns index.html.
     dist = ROOT / "frontend" / "dist"
-    if dist.exists():
-        app.mount("/", StaticFiles(directory=dist, html=True), name="dashboard")
+    if (dist / "index.html").exists():
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        def dashboard(path: str):
+            if path.startswith(("api/", "ws")):
+                raise HTTPException(404, "not found")
+            file = (dist / path).resolve()
+            if path and file.is_file() and file.is_relative_to(dist.resolve()):   # e.g. favicon.svg
+                return FileResponse(file)
+            return FileResponse(dist / "index.html")
 
     return app

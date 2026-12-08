@@ -68,6 +68,15 @@ pip install -r requirements.txt
 .venv\Scripts\python.exe -m backend                      # API on http://127.0.0.1:8000 (docs at /docs)
 ```
 
+Dashboard (React + TypeScript + Tailwind, in `frontend/`):
+
+```powershell
+cd frontend
+npm install          # once
+npm run build        # then open http://127.0.0.1:8000 (served by the backend)
+npm run dev          # or: development server with hot reload on http://localhost:5173
+```
+
 Live capture (CLI `engine live` or the dashboard) needs a terminal opened with **Run as administrator**.
 
 #### API overview

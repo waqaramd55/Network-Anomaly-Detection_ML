@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+/* Design tokens: one place for every colour, so all pages look like one product.
+   Dark theme, as in security operations centres (long shifts, many screens). */
+@theme {
+  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+
+  --color-canvas: #070b12;      /* page background */
+  --color-panel: #0d1420;       /* cards */
+  --color-panel-2: #121b2a;     /* raised / hover */
+  --color-line: #1c2738;        /* borders */
+  --color-line-2: #26344a;
+  --color-ink: #e6edf6;         /* main text */
+  --color-ink-2: #9aa8bc;       /* secondary text */
+  --color-ink-3: #64748b;       /* muted */
+
+  --color-accent: #2dd4bf;      /* teal: brand, primary actions */
+  --color-accent-ink: #042f2a;
+
+  /* severity scale: none < low < medium < high < critical */
+  --color-sev-none: #64748b;
+  --color-sev-low: #38bdf8;
+  --color-sev-medium: #fbbf24;
+  --color-sev-high: #fb923c;
+  --color-sev-critical: #f43f5e;
+  --color-ok: #34d399;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+    font-feature-settings: "cv11", "ss01", "tnum";
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--color-accent) 35%, transparent);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-2) transparent;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-line bg-panel;
+  }
+  .card-title {
+    @apply text-[13px] font-semibold tracking-wide text-ink-2 uppercase;
+  }
+  .btn {
+    @apply inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium
+      transition-colors disabled:cursor-not-allowed disabled:opacity-45;
+  }
+  .btn-primary {
+    @apply bg-accent text-accent-ink hover:bg-accent/85;
+  }
+  .btn-ghost {
+    @apply border border-line-2 text-ink hover:bg-panel-2;
+  }
+  .btn-danger {
+    @apply border border-sev-critical/40 bg-sev-critical/10 text-sev-critical hover:bg-sev-critical/20;
+  }
+  .input {
+    @apply h-9 rounded-lg border border-line-2 bg-canvas px-3 text-sm text-ink outline-none
+      placeholder:text-ink-3 focus:border-accent;
+  }
+  .mono {
+    @apply font-mono text-[12.5px];
+  }
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.pulse-dot {
+  animation: pulse-dot 1.6s ease-in-out infinite;
+}
+@keyframes slide-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.slide-in {
+  animation: slide-in 0.25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pulse-dot, .slide-in { animation: none; }
+}
