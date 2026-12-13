@@ -149,3 +149,41 @@ export type LiveMessage =
   | { type: "stats"; data: Stats }
   | { type: "flow"; data: FlowSummary }
   | { type: "alert"; data: Alert };
+
+export interface GraphLink {
+  source: string;
+  target: string;
+  source_kind: "host" | "flood" | "others";
+  target_kind: "host" | "others";
+  source_ip: string | null;
+  target_ip: string | null;
+  source_hosts: number;
+  target_hosts: number;
+  flows: number;
+  bytes: number;
+  attack: string | null;
+}
+
+export interface Graph {
+  links: GraphLink[];
+  hosts: number;
+}
+
+export interface ModelInfo {
+  variant: "behaviour" | "full";
+  features: string[];
+  classes: string[];
+  n_trees: number;
+  threshold: number;
+  default_threshold: number;
+  typical_benign: Record<string, number>;
+}
+
+export interface LabDraw {
+  truth: { class: string; label: string; day: string };
+  features: Record<string, number>;
+  verdict: Verdict;
+}
+
+export type PastSession = Session & { packets: number; flows: number; alerts: number };
+export type FullSettings = Settings & { effective_threshold: number; default_threshold: number };

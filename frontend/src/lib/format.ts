@@ -30,7 +30,7 @@ export function fmtBits(bps: number | null | undefined): string {
     bps /= 1000;
     i++;
   }
-  return `${bps.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
+  return `${bps.toFixed(i === 0 || bps >= 100 ? 0 : bps >= 10 ? 1 : 2)} ${units[i]}`;
 }
 
 export const fmtPct = (x: number | null | undefined, digits = 0) =>
@@ -40,11 +40,13 @@ export function fmtTime(ts: number | null | undefined, withDate = false): string
   if (ts == null) return "–";
   const d = new Date(ts * 1000);
   const time = d.toLocaleTimeString("en-GB", { hour12: false });
-  return withDate ? `${d.toLocaleDateString("en-GB")} ${time}` : time;
+  return withDate ? `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${time}` : time;
 }
 
 export function fmtDuration(s: number | null | undefined): string {
   if (s == null) return "–";
+  if (s === 0) return "0 s";
+  if (s < 0.001) return `${Math.round(s * 1e6)} µs`;
   if (s < 1) return `${(s * 1000).toFixed(s < 0.01 ? 2 : 0)} ms`;
   if (s < 60) return `${s.toFixed(1)} s`;
   const m = Math.floor(s / 60);

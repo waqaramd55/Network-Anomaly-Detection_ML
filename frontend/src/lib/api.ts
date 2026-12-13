@@ -1,7 +1,8 @@
 // Typed REST client for the FastAPI backend. Paths are relative ("/api/..."), so the same code
 // works behind Vite's dev proxy and when the backend serves the built dashboard itself.
 import type {
-  Alert, AlertStatus, FlowDetail, FlowSummary, NetInterface, Page, Session, Settings, Stats, Status,
+  Alert, AlertStatus, FlowDetail, FlowSummary, FullSettings, Graph, LabDraw, ModelInfo, NetInterface, Page,
+  PastSession, Settings, Stats, Status, Verdict,
 } from "./types";
 
 export class ApiError extends Error {
@@ -66,7 +67,7 @@ export interface AlertQuery {
 export const api = {
   health: () => request<{ status: string; version: string }>("/api/health"),
   status: () => request<Status>("/api/session"),
-  sessions: (limit = 50) => request<(Session & { packets: number; flows: number; alerts: number })[]>(
+  sessions: (limit = 50) => request<PastSession[]>(
     `/api/sessions${query({ limit })}`),
   interfaces: () => request<{ admin: boolean; interfaces: NetInterface[] }>("/api/interfaces"),
 
@@ -80,15 +81,19 @@ export const api = {
   },
 
   stats: (points = 120) => request<Stats>(`/api/stats${query({ points })}`),
+  graph: () => request<Graph>("/api/graph"),
   flows: (q: FlowQuery = {}) => request<Page<FlowSummary>>(`/api/flows${query({ ...q })}`),
   flow: (id: number) => request<FlowDetail>(`/api/flows/${id}`),
   alerts: (q: AlertQuery = {}) => request<Page<Alert>>(`/api/alerts${query({ ...q })}`),
   alert: (id: number) => request<Alert & { flow: FlowDetail | null }>(`/api/alerts/${id}`),
   setAlertStatus: (id: number, status: AlertStatus) => request<Alert>(`/api/alerts/${id}`, json("PATCH", { status })),
 
-  settings: () => request<Settings & { effective_threshold: number; default_threshold: number }>("/api/settings"),
+  settings: () => request<FullSettings>("/api/settings"),
   putSettings: (body: Partial<Settings> & { reset_threshold?: boolean }) =>
-    request<Settings & { effective_threshold: number; default_threshold: number }>("/api/settings", json("PUT", body)),
-  model: () => request<Record<string, unknown>>("/api/model"),
+    request<FullSettings>("/api/settings", json("PUT", body)),
+  model: () => request<ModelInfo>("/api/model"),
+  labClasses: () => request<Record<string, number>>("/api/lab/classes"),
+  labDraw: (cls: string) => request<LabDraw>(`/api/lab/draw/${encodeURIComponent(cls)}`, { method: "POST" }),
+  labScore: (features: Record<string, number>) => request<Verdict>("/api/lab/score", json("POST", { features })),
   report: <T = Record<string, unknown>>(name: string) => request<T>(`/api/reports/${name}`),
 };

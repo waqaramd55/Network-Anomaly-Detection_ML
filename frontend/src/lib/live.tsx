@@ -133,6 +133,18 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
 
+  // Very fast sessions may drop live messages on purpose (back-pressure), so when a session ends
+  // the complete result is read once more over REST.
+  const session = state.status?.session;
+  const ended = session && ["finished", "stopped", "failed"].includes(session.state) ? session.id : null;
+  const loadedEnd = useRef<number | null>(null);
+  useEffect(() => {
+    if (ended !== null && loadedEnd.current !== ended) {
+      loadedEnd.current = ended;
+      refresh().catch(() => undefined);
+    }
+  }, [ended, refresh]);
+
   const markAlertsSeen = useCallback(() => setState((s) => (s.newAlerts ? { ...s, newAlerts: 0 } : s)), []);
   const upsertAlert = useCallback(
     (a: Alert) => setState((s) => ({ ...s, alerts: s.alerts.map((x) => (x.id === a.id ? a : x)) })),

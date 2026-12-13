@@ -1,98 +1,131 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
 
-/* Design tokens: one place for every colour, so all pages look like one product.
-   Dark theme, as in security operations centres (long shifts, many screens). */
-@theme {
-  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+/* One colour meaning on every page: blue = traffic, pink = attack.
+   Chart colours were checked for colour-blind safety on both surfaces. */
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --raised: #ffffff;
+  --sunk: #f0f5f6;
+  --line: #d9e3e6;
+  --line-strong: #b4c5cb;
+  --ink: #06222e;
+  --ink-2: #41606c;
+  --ink-3: #5d7883;
+  --traffic: #0b7fa8;
+  --attack: #e0185f;
+  --attack-text: #c00e4d;
+  --second: #e8741a;
+  --ok: #0b7a55;
+  --sev-high: #d95f0a;
+  --sev-medium: #b98500;
+  --sev-low: #0b7fa8;
+  --btn: #06222e;
+  --btn-ink: #ffffff;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #071b24;
+  --raised: #0b2a37;
+  --sunk: #0d2e3c;
+  --line: #1a4150;
+  --line-strong: #2f6072;
+  --ink: #e8f4f8;
+  --ink-2: #a3c0ca;
+  --ink-3: #86a7b3;
+  --traffic: #2f9dc4;
+  --attack: #f0407f;
+  --attack-text: #ff7aa8;
+  --second: #e07a28;
+  --ok: #4fc79a;
+  --sev-high: #f08a3c;
+  --sev-medium: #dcae2c;
+  --sev-low: #4db4d8;
+  --btn: #dff1f7;
+  --btn-ink: #06222e;
+}
 
-  --color-canvas: #070b12;      /* page background */
-  --color-panel: #0d1420;       /* cards */
-  --color-panel-2: #121b2a;     /* raised / hover */
-  --color-line: #1c2738;        /* borders */
-  --color-line-2: #26344a;
-  --color-ink: #e6edf6;         /* main text */
-  --color-ink-2: #9aa8bc;       /* secondary text */
-  --color-ink-3: #64748b;       /* muted */
-
-  --color-accent: #2dd4bf;      /* teal: brand, primary actions */
-  --color-accent-ink: #042f2a;
-
-  /* severity scale: none < low < medium < high < critical */
-  --color-sev-none: #64748b;
-  --color-sev-low: #38bdf8;
-  --color-sev-medium: #fbbf24;
-  --color-sev-high: #fb923c;
-  --color-sev-critical: #f43f5e;
-  --color-ok: #34d399;
+@theme inline {
+  --font-sans: "Inter Variable", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "Cascadia Mono", Consolas, monospace;
+  --color-bg: var(--bg);
+  --color-raised: var(--raised);
+  --color-sunk: var(--sunk);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-traffic: var(--traffic);
+  --color-attack: var(--attack);
+  --color-attack-text: var(--attack-text);
+  --color-second: var(--second);
+  --color-ok: var(--ok);
+  --color-sev-critical: var(--attack);
+  --color-sev-high: var(--sev-high);
+  --color-sev-medium: var(--sev-medium);
+  --color-sev-low: var(--sev-low);
+  --color-sev-none: var(--ink-3);
+  /* the deep band behind the header and the network map: the same in both themes */
+  --color-deep: #06222e;
+  --color-deep-2: #0e3443;
+  --color-deep-line: #1d4a5b;
+  --color-ice: #dff1f7;
+  --color-ice-2: #9fc3d0;
+  --color-hot: #ff4d8d;
 }
 
 @layer base {
-  html,
-  body,
-  #root {
-    height: 100%;
-  }
-  body {
-    @apply bg-canvas font-sans text-ink antialiased;
-    font-feature-settings: "cv11", "ss01", "tnum";
-  }
-  ::selection {
-    background: color-mix(in oklab, var(--color-accent) 35%, transparent);
-  }
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-line-2) transparent;
-  }
-  :focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
+  html, body, #root { height: 100%; }
+  body { @apply bg-bg font-sans text-[15px] leading-normal text-ink antialiased; }
+  h1, h2, h3 { @apply font-display font-medium; text-wrap: balance; }
+  h2 { @apply text-[22px] leading-tight tracking-[-0.01em]; }
+  h3 { @apply text-[17px] leading-snug; }
+  button, summary, select, [role="button"] { cursor: pointer; }
+  ::selection { background: color-mix(in oklab, var(--traffic) 30%, transparent); }
+  * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  :focus-visible { outline: 2px solid var(--traffic); outline-offset: 2px; }
+  .on-deep :focus-visible { outline-color: var(--color-ice); }
+  dialog { margin: auto; color: inherit; }
+  dialog::backdrop { background: rgb(3 18 25 / 0.6); }
 }
 
 @layer components {
-  .card {
-    @apply rounded-xl border border-line bg-panel;
-  }
-  .card-title {
-    @apply text-[13px] font-semibold tracking-wide text-ink-2 uppercase;
-  }
+  .wrap { @apply mx-auto w-full max-w-[1360px] px-4 sm:px-8; }
   .btn {
-    @apply inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium
-      transition-colors disabled:cursor-not-allowed disabled:opacity-45;
+    @apply inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-medium
+      whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }
-  .btn-primary {
-    @apply bg-accent text-accent-ink hover:bg-accent/85;
+  .btn-main { background: var(--btn); color: var(--btn-ink); }
+  .btn-main:hover:not(:disabled) { background: color-mix(in oklab, var(--btn) 84%, var(--traffic)); }
+  .btn-line { @apply border border-line-strong text-ink; }
+  .btn-line:hover:not(:disabled) { @apply bg-sunk; }
+  .btn-ice { @apply bg-ice text-deep; }
+  .btn-ice:hover:not(:disabled) { @apply bg-white; }
+  .btn-deep { @apply border border-[#3a6b7d] text-ice; }
+  .btn-deep:hover:not(:disabled) { @apply bg-deep-2; }
+  .field {
+    @apply h-10 min-w-0 rounded-lg border border-line-strong bg-raised px-3 text-[15px] text-ink placeholder:text-ink-3
+      disabled:opacity-55;
   }
-  .btn-ghost {
-    @apply border border-line-2 text-ink hover:bg-panel-2;
-  }
-  .btn-danger {
-    @apply border border-sev-critical/40 bg-sev-critical/10 text-sev-critical hover:bg-sev-critical/20;
-  }
-  .input {
-    @apply h-9 rounded-lg border border-line-2 bg-canvas px-3 text-sm text-ink outline-none
-      placeholder:text-ink-3 focus:border-accent;
-  }
-  .mono {
-    @apply font-mono text-[12.5px];
-  }
+  .ip { @apply font-mono text-[13.5px]; }
+  .grid-table { @apply w-full border-collapse text-left text-[14px]; }
+  .grid-table th { @apply border-b border-line-strong px-3 py-2.5 text-[13px] font-medium whitespace-nowrap text-ink-2; }
+  .grid-table td { @apply border-b border-line px-3 py-2.5; }
+  .grid-table th:first-child, .grid-table td:first-child { @apply pl-0; }
+  .num { @apply text-right tabular-nums; }
 }
 
-@keyframes pulse-dot {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-}
-.pulse-dot {
-  animation: pulse-dot 1.6s ease-in-out infinite;
-}
-@keyframes slide-in {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: none; }
-}
-.slide-in {
-  animation: slide-in 0.25s ease-out;
-}
+@keyframes travel { to { stroke-dashoffset: -44; } }
+.travel { stroke-dasharray: 3 19; animation: travel 1.1s linear infinite; }
+@keyframes blink { 50% { opacity: 0.35; } }
+.blink { animation: blink 1.6s ease-in-out infinite; }
+@keyframes drawer { from { transform: translateX(32px); } }
+.drawer { animation: drawer 0.2s ease-out; }
 @media (prefers-reduced-motion: reduce) {
-  .pulse-dot, .slide-in { animation: none; }
+  .travel, .blink, .drawer { animation: none; }
 }

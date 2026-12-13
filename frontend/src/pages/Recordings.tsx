@@ -1,0 +1,105 @@
+import clsx from "clsx";
+import { FileUp, Loader2 } from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { ErrorNote, PageTitle, Progress, Section } from "../components/ui";
+import { api } from "../lib/api";
+import { fmtBytes, fmtDuration, fmtInt, fmtTime } from "../lib/format";
+import { useAsync } from "../lib/hooks";
+import { useLive } from "../lib/live";
+import type { PastSession } from "../lib/types";
+
+const KIND = { live: "Live", pcap: "File", demo: "Demo" } as const;
+const STATE: Record<string, string> = { finished: "Complete", stopped: "Stopped early", failed: "Failed", running: "Running", starting: "Starting", stopping: "Stopping" };
+const MAX = 500 * 1024 * 1024;
+
+export default function Recordings() {
+  const { status, stats } = useLive();
+  const [sending, setSending] = useState<File | null>(null);
+  const [over, setOver] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const s = status?.session;
+  const busy = status?.busy ?? false;
+  const history = useAsync(() => api.sessions(), [s?.id, s?.state]);
+
+  const send = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    if (!/\.(pcap|pcapng|cap)$/i.test(file.name)) return setError(`“${file.name}” is not a capture. Choose a .pcap or .pcapng file.`);
+    if (file.size > MAX) return setError(`This file is ${fmtBytes(file.size)}. The limit is 500 MB.`);
+    setSending(file);
+    try {
+      await api.uploadPcap(file);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSending(null);
+    }
+  };
+
+  const reading = busy && s?.kind !== "live";
+  return (
+    <div className="wrap py-10">
+      <PageTitle title="Recordings">Open a capture from Wireshark or tcpdump. Its packets go through exactly the same steps as live traffic.</PageTitle>
+
+      <label htmlFor="pcap"
+        onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy && !sending) void send(e.dataTransfer.files[0]); }}
+        className={clsx("block rounded-2xl bg-deep px-6 py-14 text-center text-ice outline-offset-4 focus-within:outline-2 focus-within:outline-traffic",
+          over && "bg-deep-2", busy || sending ? "cursor-default" : "cursor-pointer hover:bg-deep-2")}>
+        <input id="pcap" type="file" accept=".pcap,.pcapng,.cap" className="sr-only" disabled={busy || !!sending}
+          onChange={(e) => { void send(e.target.files?.[0]); e.target.value = ""; }} />
+        {sending || reading ? (
+          <div className="mx-auto max-w-[420px]">
+            <p className="mb-4 flex items-center justify-center gap-3 font-display text-[22px]">
+              <Loader2 className="size-5 animate-spin" />{sending ? `Uploading ${sending.name}` : `Reading ${s?.source}`}
+            </p>
+            {reading && s?.progress != null && <Progress value={s.progress} />}
+            {reading && <p className="mt-3 text-ice-2">{fmtInt(stats?.packets ?? 0)} packets, {fmtInt(stats?.flows ?? 0)} conversations so far</p>}
+          </div>
+        ) : busy ? (
+          <p className="font-display text-[20px]">Live watching is on. Stop it first to open a recording.</p>
+        ) : (
+          <>
+            <FileUp className="mx-auto mb-4 size-9 text-[#9fd6ea]" strokeWidth={1.5} />
+            <p className="font-display text-[26px] text-white">{over ? "Drop it here" : "Drop a capture file here, or choose one"}</p>
+            <p className="mt-2 text-ice-2">.pcap or .pcapng, up to 500 MB. It stays on this computer and is deleted after reading.</p>
+          </>
+        )}
+      </label>
+      <div className="mt-4"><ErrorNote message={error ?? (s?.state === "failed" ? s.error : null)} /></div>
+
+      <Section title="Past sessions" className="mt-12" note="Alerts are kept between restarts. Conversations are kept only for the latest session.">
+        <ErrorNote message={history.error} />
+        {history.data?.length === 0 && <p className="text-ink-2">Nothing analysed yet.</p>}
+        {!!history.data?.length && (
+          <div className="overflow-x-auto">
+            <table className="grid-table min-w-[820px]">
+              <thead><tr><th>Started</th><th>Source</th><th>Type</th><th>Result</th><th className="num">Took</th><th className="num">Packets</th><th className="num">Conversations</th><th className="num">Alerts</th></tr></thead>
+              <tbody>{history.data.map((h) => <Row key={h.id} h={h} />)}</tbody>
+            </table>
+          </div>
+        )}
+      </Section>
+    </div>
+  );
+}
+
+function Row({ h }: { h: PastSession }) {
+  const running = ["starting", "running", "stopping"].includes(h.state);
+  return (
+    <tr>
+      <td className="whitespace-nowrap tabular-nums">{fmtTime(h.started, true)}</td>
+      <td className="max-w-[260px] truncate" title={h.source}>{h.source}</td>
+      <td className="text-ink-2">{KIND[h.kind]}</td>
+      <td className={h.state === "failed" ? "text-attack-text" : "text-ink-2"} title={h.error ?? undefined}>{STATE[h.state]}</td>
+      <td className="num">{h.ended ? fmtDuration(h.ended - h.started) : "–"}</td>
+      <td className="num">{running ? "–" : fmtInt(h.packets)}</td>
+      <td className="num">{running ? "–" : fmtInt(h.flows)}</td>
+      <td className="num">
+        {h.alerts ? <Link className="font-medium text-attack-text underline underline-offset-4" to={`/alerts?session=${h.id}`}>{fmtInt(h.alerts)}</Link> : running ? "–" : "0"}
+      </td>
+    </tr>
+  );
+}

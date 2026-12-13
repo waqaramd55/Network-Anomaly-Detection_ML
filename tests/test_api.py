@@ -129,3 +129,54 @@ def test_clean_makes_json_safe():
     import numpy as np
     assert clean({"a": float("nan"), "b": [np.float32(1.5), np.int64(3)], "c": float("inf")}) == \
         {"a": None, "b": [1.5, 3], "c": None}
+
+
+def test_graph_shows_attacks_and_folds_spoofed_sources(client):
+    client.post("/api/session/demo")
+    wait_done(client)
+    links = client.get("/api/graph").json()["links"]
+    by_attack = {x["attack"]: x for x in links if x["attack"]}
+    assert by_attack["PortScan"]["source_ip"] == ATTACKER and by_attack["PortScan"]["target_ip"] == WEB
+    assert by_attack["SYN flood"]["source_hosts"] > 500 and by_attack["SYN flood"]["target_ip"] == WEB
+    assert sum(x["flows"] for x in links) == client.get("/api/stats").json()["flows"]
+    assert len(links) < 60                                      # readable, whatever the traffic
+
+
+def test_old_alert_never_shows_a_flow_of_another_session(client):
+    engine = client.app.state.engine
+    old = engine.store.create_session("pcap", "old.pcap", "behaviour", 0.1, 0.0)
+    aid = engine.store.add_alert(old, {"time": 1.0, "label": "DoS", "severity": "high", "detector": "classifier",
+                                       "description": "x", "flow_id": 1})
+    client.post("/api/session/demo")
+    wait_done(client)
+    assert client.get("/api/flows/1").status_code == 200
+    assert client.get(f"/api/alerts/{aid}").json()["flow"] is None
+
+
+def test_lab_what_if_scoring(client):
+    typical = client.get("/api/model").json()["typical_benign"]
+    v = client.post("/api/lab/score", json={"features": typical}).json()
+    assert {"label", "class_probs", "reasons", "anomaly_score"} <= set(v)
+    assert client.post("/api/lab/score", json={"features": {"Flow Duration": 1}}).status_code == 422
+
+
+def test_lab_draws_labelled_test_flows(client):
+    r = client.get("/api/lab/classes")
+    if r.status_code == 404:
+        pytest.skip("processed dataset not on this computer")
+    d = client.post("/api/lab/draw/DDoS").json()
+    assert d["truth"]["class"] == "DDoS" and len(d["features"]) == 40 and d["verdict"]["label"]
+    assert client.post("/api/lab/draw/Nope").status_code == 404
+
+
+def test_graph_keeps_real_attackers_when_many_hosts_look_unusual():
+    from backend.service import SessionData
+    d = SessionData()
+    flow = {"end": 1.0, "dst_ip": "10.0.0.1", "dst_port": 80, "protocol": "TCP", "payload_bytes": 9}
+    for i in range(40):                                        # 40 busy hosts, all flagged as unusual
+        d.add_flow({**flow, "id": i, "src_ip": f"10.0.1.{i}", "ip_bytes": 10**8})
+        d.add_alert({"time": 1.0, "severity": "low", "label": "Unknown anomaly", "src_ip": f"10.0.1.{i}", "dst_ip": "10.0.0.1"})
+    d.add_flow({**flow, "id": 99, "src_ip": "10.0.9.9", "ip_bytes": 60})
+    d.add_alert({"time": 1.0, "severity": "medium", "label": "PortScan", "src_ip": "10.0.9.9", "dst_ip": "10.0.0.1"})
+    links = d.graph()["links"]
+    assert [x["attack"] for x in links if x["source_ip"] == "10.0.9.9"] == ["PortScan"]

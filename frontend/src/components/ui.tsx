@@ -1,106 +1,69 @@
-// Small reusable building blocks, so every page shares the same look.
+// Building blocks shared by every page.
 import clsx from "clsx";
-import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Severity } from "../lib/types";
 
-export const SEV_TEXT: Record<Severity, string> = {
-  none: "text-sev-none", low: "text-sev-low", medium: "text-sev-medium", high: "text-sev-high",
-  critical: "text-sev-critical",
-};
-export const SEV_BG: Record<Severity, string> = {
+const LEVEL: Record<Severity, number> = { none: 0, low: 1, medium: 2, high: 3, critical: 4 };
+const SEV_COLOUR: Record<Severity, string> = {
   none: "bg-sev-none", low: "bg-sev-low", medium: "bg-sev-medium", high: "bg-sev-high", critical: "bg-sev-critical",
 };
 
-export function SeverityBadge({ severity, className }: { severity: Severity; className?: string }) {
+/** Most serious first, then newest first. */
+export const bySeverity = (a: { severity: Severity; id: number }, b: { severity: Severity; id: number }) =>
+  LEVEL[b.severity] - LEVEL[a.severity] || b.id - a.id;
+
+/** Severity as 1 to 4 filled bars plus the word, so it never depends on colour alone. */
+export function SeverityMark({ severity }: { severity: Severity }) {
   return (
-    <span
-      className={clsx(
-        "inline-flex h-5 items-center gap-1.5 rounded-md border px-1.5 text-[11px] font-semibold tracking-wide uppercase",
-        {
-          none: "border-sev-none/30 bg-sev-none/10 text-sev-none",
-          low: "border-sev-low/30 bg-sev-low/10 text-sev-low",
-          medium: "border-sev-medium/30 bg-sev-medium/10 text-sev-medium",
-          high: "border-sev-high/30 bg-sev-high/10 text-sev-high",
-          critical: "border-sev-critical/40 bg-sev-critical/15 text-sev-critical",
-        }[severity],
-        className,
-      )}
-    >
-      <span className={clsx("size-1.5 rounded-full", SEV_BG[severity])} />
-      {severity}
+    <span className="inline-flex items-center gap-2 whitespace-nowrap" title={`${severity} severity`}>
+      <span className="flex h-3.5 items-end gap-[2px]" aria-hidden>
+        {[1, 2, 3, 4].map((i) => (
+          <span key={i} className={clsx("w-[3.5px] rounded-[1px]", i <= LEVEL[severity] ? SEV_COLOUR[severity] : "bg-line-strong/60")}
+            style={{ height: `${25 * i}%` }} />
+        ))}
+      </span>
+      <span className="text-[13.5px] text-ink-2 capitalize">{severity}</span>
     </span>
   );
 }
 
-export function Card({ title, action, children, className, bodyClassName }: {
-  title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string;
+export function Section({ title, note, action, children, className }: {
+  title?: ReactNode; note?: ReactNode; action?: ReactNode; children: ReactNode; className?: string;
 }) {
   return (
-    <section className={clsx("card flex flex-col", className)}>
+    <section className={clsx("min-w-0", className)}>
       {(title || action) && (
-        <header className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2">
-          {title && <h2 className="card-title">{title}</h2>}
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+          <div className="min-w-0">
+            {title && <h2>{title}</h2>}
+            {note && <p className="mt-1 max-w-[65ch] text-[14px] text-ink-2">{note}</p>}
+          </div>
           {action}
-        </header>
+        </div>
       )}
-      <div className={clsx("min-h-0 flex-1", bodyClassName ?? "p-4")}>{children}</div>
+      {children}
     </section>
   );
 }
 
-export function StatTile({ label, value, sub, icon: Icon, tone = "accent" }: {
-  label: string; value: ReactNode; sub?: ReactNode; icon: LucideIcon;
-  tone?: "accent" | "critical" | "ok" | "muted";
-}) {
-  const toneClass = {
-    accent: "text-accent bg-accent/10", critical: "text-sev-critical bg-sev-critical/10",
-    ok: "text-ok bg-ok/10", muted: "text-ink-2 bg-panel-2",
-  }[tone];
+export function PageTitle({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="card flex items-start gap-3.5 p-4">
-      <div className={clsx("grid size-10 shrink-0 place-items-center rounded-lg", toneClass)}>
-        <Icon className="size-5" strokeWidth={2} />
-      </div>
-      <div className="min-w-0">
-        <p className="text-[12.5px] font-medium text-ink-2">{label}</p>
-        <p className="mt-0.5 truncate text-2xl font-semibold tracking-tight tabular-nums">{value}</p>
-        {sub && <p className="mt-0.5 truncate text-xs text-ink-3">{sub}</p>}
-      </div>
-    </div>
-  );
-}
-
-export function EmptyState({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children?: ReactNode }) {
-  return (
-    <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
-      <div className="mb-3 grid size-11 place-items-center rounded-xl bg-panel-2 text-ink-3">
-        <Icon className="size-5" />
-      </div>
-      <p className="text-sm font-medium text-ink">{title}</p>
-      {children && <div className="mt-1 max-w-sm text-[13px] text-ink-3">{children}</div>}
-    </div>
-  );
-}
-
-export function ProgressBar({ value, className }: { value: number; className?: string }) {
-  return (
-    <div className={clsx("h-1.5 overflow-hidden rounded-full bg-line", className)} role="progressbar"
-      aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}>
-      <div className="h-full rounded-full bg-accent transition-[width] duration-300"
-        style={{ width: `${Math.max(2, value * 100)}%` }} />
-    </div>
-  );
-}
-
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
-  return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-ink-2">{subtitle}</p>}
+        <h1 className="text-[34px] leading-[1.08] tracking-[-0.02em]">{title}</h1>
+        {children && <p className="mt-2 max-w-[68ch] text-[16px] text-ink-2">{children}</p>}
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {action}
+    </div>
+  );
+}
+
+export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="rounded-xl bg-sunk px-6 py-10">
+      <p className="font-display text-[18px] font-medium">{title}</p>
+      {children && <p className="mt-1 max-w-[60ch] text-ink-2">{children}</p>}
+      {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }
@@ -108,8 +71,85 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 export function ErrorNote({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <p role="alert" className="rounded-lg border border-sev-critical/30 bg-sev-critical/10 px-3 py-2 text-[13px] text-sev-critical">
-      {message}
-    </p>
+    <p role="alert" className="rounded-lg bg-attack/10 px-4 py-3 text-[14px] text-attack-text">{message}</p>
+  );
+}
+
+export function Progress({ value }: { value: number }) {
+  return (
+    <div className="h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Progress"
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}>
+      <div className="h-full rounded-full bg-traffic transition-[width] duration-300" style={{ width: `${Math.max(2, value * 100)}%` }} />
+    </div>
+  );
+}
+
+/** One choice out of a few. */
+export function Segmented<T extends string>({ value, options, onChange, label }: {
+  value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-full bg-sunk p-1">
+      {options.map((o) => (
+        <button key={o.value} role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)}
+          className={clsx("h-8 shrink-0 rounded-full px-4 text-[14px] font-medium whitespace-nowrap transition-colors",
+            value === o.value ? "bg-raised text-ink shadow-[0_1px_3px_rgb(6_34_46/0.18)]" : "text-ink-2 hover:text-ink")}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export interface BarRow {
+  key: string;
+  label: ReactNode;
+  value: number;
+  text: string;
+  attack?: boolean;
+  onClick?: () => void;
+}
+
+/** Horizontal bars on one shared scale, value at the tip. */
+export function Bars({ rows, max, labelWidth = "40%" }: { rows: BarRow[]; max?: number; labelWidth?: string }) {
+  const top = max ?? Math.max(...rows.map((r) => r.value), 1e-9);
+  return (
+    <ul className="space-y-1">
+      {rows.map((r) => {
+        const body = (
+          <>
+            <span className="truncate text-left text-[14px]">{r.label}</span>
+            <span className="flex min-w-0 items-center gap-2">
+              <span className={clsx("h-3.5 min-w-[3px] shrink-0 rounded-r-[4px]", r.attack ? "bg-attack" : "bg-traffic")}
+                // the same room is kept for every number, so bar lengths stay exactly proportional
+                style={{ width: `calc((100% - 72px) * ${r.value / top})` }} />
+              <span className="shrink-0 text-[13.5px] text-ink-2 tabular-nums">{r.text}</span>
+            </span>
+          </>
+        );
+        const style = { gridTemplateColumns: `${labelWidth} minmax(0, 1fr)` };
+        return (
+          <li key={r.key}>
+            {r.onClick ? (
+              <button onClick={r.onClick} style={style}
+                className="-mx-2 grid w-[calc(100%+16px)] items-center gap-3 rounded-md px-2 py-1.5 hover:bg-sunk">{body}</button>
+            ) : <div className="grid items-center gap-3 py-1.5" style={style}>{body}</div>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function Facts({ items }: { items: [string, ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-[14px]">
+      {items.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-ink-2">{k}</dt>
+          <dd className="min-w-0 break-words">{v}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

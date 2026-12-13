@@ -86,9 +86,11 @@ Live capture (CLI `engine live` or the dashboard) needs a terminal opened with *
 | `GET /api/session`, `GET /api/sessions` | current session status, history |
 | `POST /api/session/live` · `/pcap` · `/demo` · `/stop` | start live capture, upload a capture, run the synthetic demo, stop |
 | `GET /api/stats` | counters, traffic timeline, top talkers, label and severity breakdown |
+| `GET /api/graph` | who talks to whom, for the network map |
 | `GET /api/flows`, `GET /api/flows/{id}` | recent flows (filterable), one flow with its 40 features |
 | `GET /api/alerts`, `GET/PATCH /api/alerts/{id}` | alerts (stored in SQLite), triage status |
 | `GET/PUT /api/settings`, `GET /api/model`, `GET /api/reports/{name}` | model and threshold, training metrics |
+| `GET /api/lab/classes`, `POST /api/lab/draw/{class}` · `/score` | test bench: score real test flows, and "what if" changes |
 | `WS /ws` | live push of `flow`, `alert`, `status` and `stats` events |
 
 ### Dataset

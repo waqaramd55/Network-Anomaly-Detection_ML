@@ -1,21 +1,41 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Layout from "./components/Layout";
 import { LiveProvider } from "./lib/live";
+import Alerts from "./pages/Alerts";
+import Model from "./pages/Model";
 import Overview from "./pages/Overview";
-import Placeholder from "./pages/Placeholder";
+import Recordings from "./pages/Recordings";
+import Settings from "./pages/Settings";
+import Traffic from "./pages/Traffic";
+
+const TITLES: Record<string, string> = {
+  "/traffic": "Traffic", "/alerts": "Alerts", "/recordings": "Recordings", "/model": "Model", "/settings": "Settings",
+};
+
+/** On every page change: scroll to the top and name the browser tab. */
+function PageEffects() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.title = TITLES[pathname] ? `${TITLES[pathname]} · FlowSentinel` : "FlowSentinel";
+  }, [pathname]);
+  return null;
+}
 
 export default function App() {
   return (
     <LiveProvider>
       <BrowserRouter>
+        <PageEffects />
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Overview />} />
-            <Route path="traffic" element={<Placeholder title="Live Traffic" text="Traffic charts, top talkers and a searchable flow explorer." />} />
-            <Route path="alerts" element={<Placeholder title="Alerts" text="Alert triage with SHAP explanations of every verdict." />} />
-            <Route path="analyzer" element={<Placeholder title="PCAP Analyzer" text="Upload a capture file and get a full report." />} />
-            <Route path="model" element={<Placeholder title="Model Lab" text="Training results, confusion matrix, ablation study and feature importance." />} />
-            <Route path="settings" element={<Placeholder title="Settings" text="Model choice, anomaly threshold and capture timeouts." />} />
+            <Route path="traffic" element={<Traffic />} />
+            <Route path="alerts" element={<Alerts />} />
+            <Route path="recordings" element={<Recordings />} />
+            <Route path="model" element={<Model />} />
+            <Route path="settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

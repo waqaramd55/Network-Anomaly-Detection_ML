@@ -1,130 +1,191 @@
-import clsx from "clsx";
-import { Activity, ArrowRight, Gauge, Network, ShieldAlert, ShieldCheck } from "lucide-react";
-import { Link } from "react-router-dom";
-import StartPanel from "../components/StartPanel";
-import { Card, EmptyState, PageHeader, SEV_BG, SeverityBadge, StatTile } from "../components/ui";
-import { endpoint, fmtBits, fmtBytes, fmtCompact, fmtDuration, fmtInt, fmtTime } from "../lib/format";
+import { ArrowRight, Loader2 } from "lucide-react";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import FlowMap from "../components/FlowMap";
+import { useStart } from "../components/Layout";
+import TrafficChart from "../components/TrafficChart";
+import { Bars, bySeverity, ErrorNote, Section, SeverityMark } from "../components/ui";
+import { api } from "../lib/api";
+import { endpoint, fmtBits, fmtBytes, fmtCompact, fmtDuration, fmtInt, fmtTime, SERVICES } from "../lib/format";
+import { useAsync, useDebounced } from "../lib/hooks";
+import { attackName } from "../lib/knowledge";
 import { useLive } from "../lib/live";
-import type { Severity } from "../lib/types";
+import type { Session, Stats } from "../lib/types";
 
-const LABEL_COLOUR: Record<string, string> = {
-  Benign: "bg-ok", Unscored: "bg-ink-3", "Unknown anomaly": "bg-sev-low",
-};
+const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+
+/** The finding, as a headline. */
+function headline(session: Session, stats: Stats | null, busy: boolean): string {
+  if (session.state === "failed") return "The analysis could not finish";
+  const labels = Object.entries(stats?.alert_labels ?? {}).sort((a, b) => b[1] - a[1]).map(([l]) => l);
+  const attacks = labels.filter((l) => l !== "Unknown anomaly");
+  if (attacks.length > 3) return `${attacks.length} kinds of attack detected`;
+  if (attacks.length) return sentence(`${list(attacks.map(attackName))} detected`).replace("Syn ", "SYN ").replace(" syn ", " SYN ");
+  if (labels.length) return "Some unusual traffic, no known attack";
+  if (busy) return stats?.flows ? "All clear so far" : "Listening for traffic";
+  return stats?.flows ? "No attacks found" : "No traffic was recorded";
+}
 
 export default function Overview() {
-  const { stats, alerts, flows, status, flowsPerSecond } = useLive();
+  const { status, stats, alerts } = useLive();
   const session = status?.session ?? null;
-  const sev = stats?.severities;
-  const labels = Object.entries(stats?.flow_labels ?? {}).sort((a, b) => b[1] - a[1]);
-  const totalFlows = labels.reduce((n, [, c]) => n + c, 0);
+  if (!status) return <div className="min-h-[60vh] bg-deep" />;
+  if (!session) return <Welcome />;
+  return <Result session={session} stats={stats} busy={status.busy} alerts={alerts} />;
+}
+
+function Result({ session, stats, busy, alerts }: {
+  session: Session; stats: Stats | null; busy: boolean; alerts: ReturnType<typeof useLive>["alerts"];
+}) {
+  const navigate = useNavigate();
+  const version = useDebounced(`${session.id}:${session.state}:${stats?.flows ?? 0}`, busy ? 800 : 100);
+  const graph = useAsync(() => api.graph(), [version]).data;
+  const source = session.kind === "live" ? `Live on ${session.source}` : session.kind === "demo" ? "Demo recording" : session.source;
+  const targets = alerts.reduce<Record<string, number>>((m, a) => (a.dst_ip ? { ...m, [a.dst_ip]: (m[a.dst_ip] ?? 0) + 1 } : m), {});
+  const victim = Object.entries(targets).sort((a, b) => b[1] - a[1])[0]?.[0];
 
   return (
     <>
-      <PageHeader title="Overview"
-        subtitle={session ? `Session #${session.id} · ${session.model} model · anomaly threshold ${session.threshold.toFixed(4)}`
-          : "Start an analysis to see traffic, flows and alerts here."} />
-
-      {!status?.busy && <div className="mb-6"><StartPanel /></div>}
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile icon={Network} label="Packets analysed" value={fmtCompact(stats?.packets ?? 0)}
-          sub={stats ? `${fmtBytes(stats.ip_bytes)} · TCP ${fmtCompact(stats.tcp_packets)} / UDP ${fmtCompact(stats.udp_packets)}` : undefined} />
-        <StatTile icon={Activity} label="Flows classified" value={fmtCompact(stats?.flows ?? 0)}
-          sub={status?.busy ? `${flowsPerSecond.toFixed(1)} flows/s now` : stats?.flows ? `over ${fmtDuration(stats.span_s)} of traffic` : undefined} />
-        <StatTile icon={ShieldAlert} label="Alerts" value={fmtInt(stats?.alerts ?? 0)}
-          tone={(stats?.alerts ?? 0) > 0 ? "critical" : "ok"}
-          sub={sev ? `${sev.critical} critical · ${sev.high} high · ${sev.medium} medium · ${sev.low} low` : undefined} />
-        <StatTile icon={Gauge} label="Average throughput" value={fmtBits(stats?.bits_per_s ?? 0)} tone="muted"
-          sub={stats ? `${fmtInt(stats.packets_per_s)} packets/s` : undefined} />
-      </div>
-
-      <div className="mt-4 grid gap-4 xl:grid-cols-5">
-        <Card className="xl:col-span-3" title="Recent alerts" bodyClassName="p-0"
-          action={<Link to="/alerts" className="flex items-center gap-1 text-xs text-accent hover:underline">All alerts <ArrowRight className="size-3" /></Link>}>
-          {alerts.length === 0 ? (
-            <EmptyState icon={ShieldCheck} title="No alerts">
-              {session ? "Nothing suspicious detected in this session so far." : "Alerts appear here the moment they are raised."}
-            </EmptyState>
-          ) : (
-            <ul className="divide-y divide-line">
-              {alerts.slice(0, 7).map((a) => (
-                <li key={a.id} className="slide-in flex items-start gap-3 px-4 py-3">
-                  <span className={clsx("mt-1.5 size-2 shrink-0 rounded-full", SEV_BG[a.severity as Severity])} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold">{a.label}</span>
-                      <SeverityBadge severity={a.severity} />
-                      <span className="text-xs text-ink-3">{a.detector}</span>
-                    </div>
-                    <p className="mt-0.5 truncate text-[13px] text-ink-2">{a.description}</p>
-                  </div>
-                  <span className="mono shrink-0 text-ink-3">{fmtTime(a.time)}</span>
-                </li>
+      <section className="on-deep bg-deep text-ice">
+        <div className="wrap grid items-center gap-x-10 gap-y-8 pt-6 pb-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
+          <div className="min-w-0">
+            <h1 className="text-[clamp(34px,3.6vw,52px)] leading-[1.04] tracking-[-0.025em] text-white">{headline(session, stats, busy)}</h1>
+            <p className="mt-4 max-w-[44ch] text-[17px] text-ice-2">
+              {session.error ?? (
+                <>
+                  {source}. {fmtInt(stats?.alerts ?? 0)} {stats?.alerts === 1 ? "alert" : "alerts"} in {fmtInt(stats?.flows ?? 0)} conversations
+                  {stats?.span_s ? ` over ${fmtDuration(stats.span_s)}` : ""}.
+                  {victim && <> Most targeted: <span className="ip text-ice">{victim}</span>.</>}
+                </>
+              )}
+            </p>
+            <dl className="mt-7 grid max-w-[420px] grid-cols-2 gap-x-8 gap-y-5">
+              {([
+                ["Packets", fmtCompact(stats?.packets ?? 0)],
+                ["Data", fmtBytes(stats?.ip_bytes ?? 0)],
+                ["Average speed", fmtBits(stats?.bits_per_s ?? 0)],
+                ["Hosts seen", fmtCompact(graph?.hosts ?? 0)],
+              ] as const).map(([k, v]) => (
+                <div key={k} className="flex flex-col-reverse">
+                  <dt className="text-[14px] text-ice-2">{k}</dt>
+                  <dd className="font-display text-[22px] leading-tight whitespace-nowrap sm:text-[26px] font-medium text-white tabular-nums">{v}</dd>
+                </div>
               ))}
-            </ul>
-          )}
-        </Card>
-
-        <Card className="xl:col-span-2" title="Flow verdicts">
-          {totalFlows === 0 ? (
-            <EmptyState icon={Activity} title="No flows yet" />
-          ) : (
-            <ul className="space-y-3">
-              {labels.map(([label, n]) => (
-                <li key={label}>
-                  <div className="mb-1 flex justify-between text-[13px]">
-                    <span className="font-medium">{label}</span>
-                    <span className="text-ink-2 tabular-nums">{fmtInt(n)} <span className="text-ink-3">({((n / totalFlows) * 100).toFixed(1)}%)</span></span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-line">
-                    <div className={clsx("h-full rounded-full", LABEL_COLOUR[label] ?? "bg-sev-critical")}
-                      style={{ width: `${Math.max(1, (n / totalFlows) * 100)}%` }} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="mt-4 text-xs leading-relaxed text-ink-3">
-            <b className="text-ink-2">Unscored</b> flows had a single packet (zero duration, so no rates can be computed);
-            they are still checked by the cross-flow correlator (scans, SYN floods).
-          </p>
-        </Card>
-      </div>
-
-      <Card className="mt-4" title="Latest flows" bodyClassName="p-0"
-        action={<Link to="/traffic" className="flex items-center gap-1 text-xs text-accent hover:underline">Live traffic <ArrowRight className="size-3" /></Link>}>
-        {flows.length === 0 ? (
-          <EmptyState icon={Network} title="No flows yet">A flow ends with FIN/RST or after an idle timeout, then it is classified.</EmptyState>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-[13px]">
-              <thead className="text-xs text-ink-3">
-                <tr className="border-b border-line">
-                  {["Ended", "Proto", "Source", "Destination", "Packets", "Bytes", "Verdict"].map((h) => (
-                    <th key={h} className="px-4 py-2 font-medium">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {flows.slice(0, 10).map((f) => (
-                  <tr key={f.id} className="hover:bg-panel-2/60">
-                    <td className="mono px-4 py-2 text-ink-3">{fmtTime(f.end)}</td>
-                    <td className="px-4 py-2 text-ink-2">{f.protocol}</td>
-                    <td className="mono px-4 py-2">{endpoint(f.src_ip, f.src_port)}</td>
-                    <td className="mono px-4 py-2">{endpoint(f.dst_ip, f.dst_port)}</td>
-                    <td className="px-4 py-2 tabular-nums">{fmtInt(f.packets_fwd + f.packets_bwd)}</td>
-                    <td className="px-4 py-2 tabular-nums">{fmtBytes(f.payload_bytes)}</td>
-                    <td className="px-4 py-2">
-                      {f.verdict.is_alert ? <SeverityBadge severity={f.verdict.severity} /> : null}{" "}
-                      <span className={f.verdict.is_alert ? "font-medium" : "text-ink-3"}>{f.verdict.label}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            </dl>
+            {alerts.length > 0 && (
+              <Link to="/alerts" className="btn btn-ice mt-8">Review {alerts.length === 1 ? "the alert" : "the alerts"}<ArrowRight className="size-4" /></Link>
+            )}
           </div>
-        )}
-      </Card>
+          <div className="min-w-0">
+            {graph?.links.length
+              ? <FlowMap links={graph.links} live={busy} onPick={(ip) => navigate(`/traffic?ip=${encodeURIComponent(ip)}`)} />
+              : <p className="grid h-[300px] place-items-center text-ice-2">{busy ? "The map appears when the first conversations end." : "Nothing to map."}</p>}
+          </div>
+        </div>
+      </section>
+
+      {stats && stats.flows > 0 && (
+        <div className="wrap space-y-14 py-12">
+          <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,8fr)_minmax(0,5fr)]">
+            <TrafficChart stats={stats} />
+            <Section title="Most serious alerts" action={alerts.length > 0 && <Link to="/alerts" className="text-[14px] text-traffic underline-offset-4 hover:underline">All alerts</Link>}>
+              {alerts.length === 0 ? <p className="text-ink-2">None in this session.</p> : (
+                <ul className="border-t border-line">
+                  {[...alerts].sort(bySeverity).slice(0, 4).map((a) => (
+                    <li key={a.id} className="border-b border-line">
+                      <Link to={`/alerts?id=${a.id}`} className="-mx-3 block rounded-md px-3 py-3 hover:bg-sunk">
+                        <span className="flex items-center justify-between gap-4">
+                          <span className="font-medium">{attackName(a.label)}</span><SeverityMark severity={a.severity} />
+                        </span>
+                        <span className="mt-0.5 block truncate text-[14px] text-ink-2">
+                          <span className="ip">{endpoint(a.src_ip, a.src_port).replace("*", "many sources")}</span> to <span className="ip">{endpoint(a.dst_ip, a.dst_port).replace("*", "many hosts")}</span>, {fmtTime(a.time)}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+          </div>
+          <div className="grid gap-x-14 gap-y-12 md:grid-cols-3">
+            <Section title="What the models decided">
+              <Bars labelWidth="44%" rows={Object.entries(stats.flow_labels).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({
+                key: k, label: attackName(k), value: n, text: fmtInt(n), attack: !["Benign", "Unscored"].includes(k),
+              }))} />
+              {stats.flow_labels.Unscored > 0 && (
+                <p className="mt-3 text-[14px] text-ink-2">Not scored: single packets with no duration. The cross-flow rules check those.</p>
+              )}
+            </Section>
+            <Section title="Busiest senders">
+              <Bars labelWidth="48%" rows={stats.sources.slice(0, 6).map((s) => ({
+                key: s.ip, label: <span className="ip">{s.ip}</span>, value: s.bytes, text: fmtBytes(s.bytes),
+                onClick: () => navigate(`/traffic?ip=${encodeURIComponent(s.ip)}`),
+              }))} />
+            </Section>
+            <Section title="Services used">
+              <Bars labelWidth="44%" rows={stats.ports.slice(0, 6).map((p) => ({
+                key: p.service, label: serviceName(p.service), value: p.flows, text: `${fmtInt(p.flows)}`,
+              }))} />
+              <p className="mt-3 text-[14px] text-ink-2">Number of conversations per destination port.</p>
+            </Section>
+          </div>
+        </div>
+      )}
     </>
+  );
+}
+
+export function serviceName(s: string): string {
+  const [proto, port] = s.split("/");
+  return SERVICES[Number(port)] ? `${SERVICES[Number(port)]} (${port})` : `${proto} ${port}`;
+}
+
+function Welcome() {
+  const openStart = useStart();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const demo = () => {
+    setBusy(true);
+    setError(null);
+    api.startDemo().catch((e: Error) => setError(e.message)).finally(() => setBusy(false));
+  };
+  return (
+    <>
+      <section className="on-deep relative overflow-hidden bg-deep text-ice">
+        <Ribbons />
+        <div className="wrap relative flex min-h-[min(620px,72vh)] flex-col justify-center py-16">
+          <h1 className="max-w-[13ch] text-[clamp(42px,6vw,76px)] leading-[0.98] tracking-[-0.035em] text-white">See the attack inside the traffic</h1>
+          <p className="mt-6 max-w-[46ch] text-[18px] text-ice-2">
+            FlowSentinel groups packets into conversations, scores each one with two machine-learning models, and shows you why it raised an alert.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <button className="btn btn-ice h-12 px-6" onClick={demo} disabled={busy}>{busy && <Loader2 className="size-4 animate-spin" />}Run the demo</button>
+            <button className="btn btn-deep h-12 bg-deep px-6" onClick={openStart}>Use my own traffic</button>
+          </div>
+          <div className="mt-4 max-w-[520px]"><ErrorNote message={error} /></div>
+        </div>
+      </section>
+      <div className="wrap grid gap-x-14 gap-y-8 py-12 md:grid-cols-3">
+        {[
+          ["Known attacks", "XGBoost learned normal traffic and six kinds of attack, from port scans to botnets, on 1.7 million labelled flows."],
+          ["Unfamiliar traffic", "An autoencoder learned only what normal looks like, and flags flows it cannot reproduce."],
+          ["Patterns across flows", "Scans and SYN floods look harmless one packet at a time. Rules over ten-second windows catch them."],
+        ].map(([t, d]) => <div key={t}><h2>{t}</h2><p className="mt-2 text-ink-2">{d}</p></div>)}
+      </div>
+    </>
+  );
+}
+
+/** Opening picture: many calm streams towards one server, and one that does not belong. */
+function Ribbons() {
+  return (
+    <svg viewBox="0 0 900 620" preserveAspectRatio="xMaxYMid slice" className="absolute inset-y-0 right-0 h-full w-full opacity-40 md:w-[66%] md:opacity-100" aria-hidden fill="none">
+      {[[-40, 26, 0.5], [40, 10, 0.3], [105, 44, 0.36], [190, 14, 0.5], [250, 30, 0.24], [330, 8, 0.4], [400, 20, 0.3]].map(([y, w, o], i) => (
+        <path key={y} d={`M${120 + i * 14} ${y}C470 ${y} 520 ${215 + i * 26} 900 ${215 + i * 26}`} stroke="#5fb6d6" strokeWidth={w} opacity={o} />
+      ))}
+      <path d="M60 640C430 640 480 300 900 300" stroke="#ff4d8d" strokeWidth="34" />
+      <path className="travel" d="M60 640C430 640 480 300 900 300" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+    </svg>
   );
 }

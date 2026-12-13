@@ -1,154 +1,105 @@
 import clsx from "clsx";
-import {
-  Activity, BrainCircuit, FileSearch, LayoutDashboard, Loader2, Settings, ShieldAlert, ShieldCheck, Square, UserCog,
-} from "lucide-react";
-import { useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { Loader2, Moon, Plus, Square, Sun } from "lucide-react";
+import { useCallback, useState } from "react";
+import { Link, NavLink, Outlet, useOutletContext } from "react-router-dom";
 import { api } from "../lib/api";
 import { fmtDuration } from "../lib/format";
-import { useLive, type Connection } from "../lib/live";
-import type { Session } from "../lib/types";
-import { ProgressBar } from "./ui";
+import { useLive } from "../lib/live";
+import { setTheme, useTheme } from "../lib/theme";
+import StartDialog from "./StartDialog";
 
 const NAV = [
-  { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/traffic", label: "Live Traffic", icon: Activity },
-  { to: "/alerts", label: "Alerts", icon: ShieldAlert },
-  { to: "/analyzer", label: "PCAP Analyzer", icon: FileSearch },
-  { to: "/model", label: "Model Lab", icon: BrainCircuit },
-  { to: "/settings", label: "Settings", icon: Settings },
+  { to: "/", label: "Overview", end: true },
+  { to: "/traffic", label: "Traffic" },
+  { to: "/alerts", label: "Alerts" },
+  { to: "/recordings", label: "Recordings" },
+  { to: "/model", label: "Model" },
+  { to: "/settings", label: "Settings" },
 ];
 
-function Sidebar() {
-  const { newAlerts, connection, status } = useLive();
+function Logo() {
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-panel/60">
-      <div className="flex h-16 items-center gap-2.5 border-b border-line px-5">
-        <div className="grid size-8 place-items-center rounded-lg bg-accent/12 text-accent">
-          <ShieldCheck className="size-[18px]" strokeWidth={2.2} />
-        </div>
-        <div className="leading-tight">
-          <p className="text-[15px] font-semibold tracking-tight">FlowSentinel</p>
-          <p className="text-[11px] text-ink-3">Network anomaly detection</p>
-        </div>
-      </div>
-
-      <nav className="flex-1 space-y-0.5 p-3" aria-label="Main">
-        {NAV.map(({ to, label, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end}
-            className={({ isActive }) => clsx(
-              "group flex h-9 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors",
-              isActive ? "bg-accent/10 text-accent" : "text-ink-2 hover:bg-panel-2 hover:text-ink",
-            )}>
-            <Icon className="size-4" />
-            <span className="flex-1">{label}</span>
-            {to === "/alerts" && newAlerts > 0 && (
-              <span className="min-w-5 rounded-full bg-sev-critical px-1.5 text-center text-[11px] leading-5 font-semibold text-white">
-                {newAlerts > 99 ? "99+" : newAlerts}
-              </span>
-            )}
-          </NavLink>
-        ))}
-      </nav>
-
-      <div className="space-y-2 border-t border-line p-4 text-xs text-ink-3">
-        <ConnectionDot connection={connection} />
-        <p>Model: <span className="text-ink-2">{status?.settings.model ?? "–"}</span></p>
-      </div>
-    </aside>
+    <Link to="/" className="flex shrink-0 items-center gap-2.5 text-ice" aria-label="FlowSentinel, overview">
+      <svg viewBox="0 0 32 32" className="size-8" aria-hidden fill="none" strokeWidth="3.4" strokeLinecap="round">
+        <path d="M3 8c11 0 13 8 26 8M3 16h26" stroke="#9fd6ea" />
+        <path d="M3 25c11 0 13-9 26-9" stroke="#ff4d8d" />
+      </svg>
+      <span className="font-display text-[17px] sm:text-[19px] font-medium tracking-[-0.01em]">FlowSentinel</span>
+    </Link>
   );
 }
 
-function ConnectionDot({ connection }: { connection: Connection }) {
-  const label = { open: "Connected to engine", connecting: "Connecting…", closed: "Engine offline: retrying" }[connection];
+function SessionControl({ onStart }: { onStart: () => void }) {
+  const { status, connection } = useLive();
+  const [stopping, setStopping] = useState(false);
+  const s = status?.session;
+  if (connection !== "open") {
+    return (
+      <p className="flex items-center gap-2 text-[14px] text-ice" aria-live="polite">
+        <span className="blink size-2 rounded-full bg-hot" />
+        {connection === "connecting" ? "Connecting…" : "Server offline, retrying"}
+      </p>
+    );
+  }
+  if (!status?.busy || !s) {
+    return <button className="btn btn-ice" onClick={onStart}><Plus className="size-4" /><span><span className="max-sm:sr-only">New </span><span className="max-sm:capitalize">analysis</span></span></button>;
+  }
   return (
-    <p className="flex items-center gap-2" aria-live="polite">
-      <span className={clsx("size-2 rounded-full", {
-        open: "bg-ok", connecting: "bg-sev-medium pulse-dot", closed: "bg-sev-critical pulse-dot",
-      }[connection])} />
-      {label}
-    </p>
-  );
-}
-
-const KIND_LABEL = { live: "Live capture", pcap: "PCAP file", demo: "Demo capture" } as const;
-
-function SessionPill({ session }: { session: Session | null }) {
-  if (!session) return <span className="text-sm text-ink-3">No analysis yet: start one from the Overview</span>;
-  const running = ["starting", "running", "stopping"].includes(session.state);
-  const elapsed = (session.ended ?? Date.now() / 1000) - session.started;
-  return (
-    <div className="flex min-w-0 items-center gap-3">
-      <span className={clsx("size-2.5 shrink-0 rounded-full", running ? "bg-ok pulse-dot" : {
-        finished: "bg-accent", stopped: "bg-ink-3", failed: "bg-sev-critical",
-      }[session.state as "finished" | "stopped" | "failed"])} />
-      <div className="min-w-0 leading-tight">
-        <p className="truncate text-sm font-medium">
-          {KIND_LABEL[session.kind]} <span className="text-ink-3">·</span> <span className="mono text-ink-2">{session.source}</span>
-        </p>
-        <p className="text-xs text-ink-3">
-          {session.state}{running && session.kind === "live" ? ` · ${fmtDuration(elapsed)}` : ""}
-          {session.error ? ` · ${session.error}` : ""}
-        </p>
-      </div>
-      {running && session.progress != null && (
-        <div className="flex w-40 items-center gap-2">
-          <ProgressBar value={session.progress} className="flex-1" />
-          <span className="w-9 text-right text-xs text-ink-2 tabular-nums">{Math.round(session.progress * 100)}%</span>
-        </div>
-      )}
+    <div className="flex min-w-0 items-center gap-4">
+      <p className="hidden min-w-0 items-center gap-2 text-[14px] text-ice sm:flex">
+        <span className="blink size-2 shrink-0 rounded-full bg-[#5fe0b0]" />
+        <span className="max-w-[240px] truncate">
+          {s.kind === "live"
+            ? `Watching ${s.source} for ${fmtDuration(Math.max(1, Math.round(Date.now() / 1000 - s.started)))}`
+            : `Reading ${s.source}${s.progress ? `, ${Math.round(s.progress * 100)}%` : ""}`}
+        </span>
+      </p>
+      <button className="btn btn-deep" disabled={stopping}
+        onClick={() => { setStopping(true); api.stop().catch(() => undefined).finally(() => setStopping(false)); }}>
+        {stopping ? <Loader2 className="size-4 animate-spin" /> : <Square className="size-3 fill-current" />}Stop
+      </button>
     </div>
   );
 }
 
-function Topbar() {
-  const { status } = useLive();
-  const [stopping, setStopping] = useState(false);
-  const stop = async () => {
-    setStopping(true);
-    try {
-      await api.stop();
-    } catch {
-      /* the status message from the server shows the outcome */
-    } finally {
-      setStopping(false);
-    }
-  };
-  return (
-    <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-line bg-canvas/80 px-6 backdrop-blur">
-      <SessionPill session={status?.session ?? null} />
-      <div className="flex shrink-0 items-center gap-3">
-        {status && (
-          <span title={status.admin ? "Live capture available" : "Live capture needs the backend to run as Administrator"}
-            className={clsx("hidden items-center gap-1.5 rounded-md border px-2 py-1 text-xs md:flex",
-              status.admin ? "border-ok/30 text-ok" : "border-line-2 text-ink-3")}>
-            <UserCog className="size-3.5" />
-            {status.admin ? "Administrator" : "Standard user"}
-          </span>
-        )}
-        {status?.busy && (
-          <button className="btn btn-danger" onClick={stop} disabled={stopping}>
-            {stopping ? <Loader2 className="size-4 animate-spin" /> : <Square className="size-3.5 fill-current" />}
-            Stop
-          </button>
-        )}
-      </div>
-    </header>
-  );
-}
+/** Opens the "Start an analysis" dialog from any page. */
+export const useStart = () => useOutletContext<() => void>();
 
 export default function Layout() {
+  const { newAlerts } = useLive();
+  const theme = useTheme();
+  const [starting, setStarting] = useState(false);
+  const open = useCallback(() => setStarting(true), []);
   return (
-    <div className="flex h-full">
-      <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar />
-        <main className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-          <div className="mx-auto max-w-[1400px]">
-            <Outlet />
+    <div className="flex min-h-full flex-col">
+      <header className="on-deep bg-deep">
+        <div className="wrap flex flex-wrap items-center gap-x-3 gap-y-1 py-3 sm:gap-x-8 lg:flex-nowrap">
+          <Logo />
+          <nav aria-label="Main" className="order-last -mx-3 flex w-[calc(100%+24px)] overflow-x-auto [scrollbar-width:none] lg:order-none lg:mx-0 lg:w-auto lg:flex-1">
+            {NAV.map(({ to, label, end }) => (
+              <NavLink key={to} to={to} end={end} className={({ isActive }) => clsx(
+                "relative flex h-11 shrink-0 items-center px-3.5 text-[15px] transition-colors",
+                isActive ? "font-medium text-white after:absolute after:inset-x-3.5 after:bottom-1 after:h-[2px] after:bg-ice" : "text-ice-2 hover:text-white")}>
+                {label}
+                {to === "/alerts" && newAlerts > 0 && (
+                  <span className="ml-2 rounded-full bg-hot px-1.5 text-[12.5px] leading-5 font-semibold text-deep" aria-label={`${newAlerts} new`}>
+                    {newAlerts > 99 ? "99+" : newAlerts}
+                  </span>
+                )}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="ml-auto flex min-w-0 items-center gap-2">
+            <SessionControl onStart={open} />
+            <button className="grid size-10 shrink-0 place-items-center rounded-full text-ice-2 hover:bg-deep-2 hover:text-white"
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"}>
+              {theme === "dark" ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
+            </button>
           </div>
-        </main>
-      </div>
+        </div>
+      </header>
+      <main className="flex-1"><Outlet context={open} /></main>
+      {starting && <StartDialog onClose={() => setStarting(false)} />}
     </div>
   );
 }

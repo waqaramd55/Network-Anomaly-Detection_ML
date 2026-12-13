@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field
 
 from engine.sniffer import list_interfaces
 
+from . import lab
 from .service import ROOT, Engine, EngineError, clean
 from .store import ALERT_STATUSES
 
@@ -61,12 +62,17 @@ class SettingsUpdate(BaseModel):
     live_idle_timeout: float | None = Field(None, ge=5, le=600)
 
 
+class ScoreRequest(BaseModel):
+    features: dict[str, float] = Field(max_length=100)
+
+
 class AlertUpdate(BaseModel):
     status: Literal[ALERT_STATUSES]  # type: ignore[valid-type]
 
 
 def create_app(db_path: str | Path = DEFAULT_DB, preload: bool = True, stats_interval: float = 1.0) -> FastAPI:
     engine = Engine(db_path)
+    bench = lab.TestBench(ROOT / "data" / "processed")
 
     async def stats_loop():
         # push a statistics snapshot to every connected dashboard once per second
@@ -131,7 +137,7 @@ def create_app(db_path: str | Path = DEFAULT_DB, preload: bool = True, stats_int
             with os.fdopen(fd, "wb") as out:
                 while chunk := await file.read(1 << 20):                 # 1 MB at a time, never all in RAM
                     if size == 0 and chunk[:4] not in PCAP_MAGIC:
-                        raise HTTPException(400, "not a pcap / pcapng capture file")
+                        raise HTTPException(400, "This file is not a pcap or pcapng capture, whatever its name says.")
                     size += len(chunk)
                     if size > MAX_UPLOAD:
                         raise HTTPException(413, f"file larger than {MAX_UPLOAD // 2**20} MB")
@@ -151,6 +157,10 @@ def create_app(db_path: str | Path = DEFAULT_DB, preload: bool = True, stats_int
     @app.get("/api/stats", tags=["results"])
     def stats(points: int = Query(120, ge=10, le=1000)):
         return engine.stats(points)
+
+    @app.get("/api/graph", tags=["results"])
+    def graph():
+        return engine.data.graph()
 
     @app.get("/api/flows", tags=["results"])
     def flows(label: str | None = None, alerts_only: bool = False, ip: str | None = None,
@@ -180,7 +190,9 @@ def create_app(db_path: str | Path = DEFAULT_DB, preload: bool = True, stats_int
         alert = engine.store.get_alert(alert_id)
         if alert is None:
             raise HTTPException(404, "alert not found")
-        flow = engine.data.get_flow(alert["flow_id"]) if alert["flow_id"] else None
+        # flow ids restart at 1 in every session, so only the current session's flows may be matched
+        current = engine.session is not None and engine.session["id"] == alert["session_id"]
+        flow = engine.data.get_flow(alert["flow_id"]) if current and alert["flow_id"] else None
         return {**alert, "flow": flow}
 
     @app.patch("/api/alerts/{alert_id}", tags=["results"])
@@ -201,6 +213,28 @@ def create_app(db_path: str | Path = DEFAULT_DB, preload: bool = True, stats_int
     @app.get("/api/model", tags=["model"])
     def model():
         return engine.model_info()
+
+    @app.get("/api/lab/classes", tags=["model"])
+    def lab_classes():
+        try:
+            return bench.classes()
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @app.post("/api/lab/draw/{cls}", tags=["model"])
+    def lab_draw(cls: str):
+        """A random labelled flow from the test set, scored by the current model."""
+        try:
+            return clean(bench.draw(engine.detector(engine.settings["model"]), cls))
+        except (FileNotFoundError, KeyError) as exc:
+            raise HTTPException(404, f"no test flows available: {exc}") from exc
+
+    @app.post("/api/lab/score", tags=["model"])
+    def lab_score(body: ScoreRequest):
+        try:
+            return clean(lab.score(engine.detector(engine.settings["model"]), body.features))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.get("/api/reports/{name}", tags=["model"])
     def report(name: str):

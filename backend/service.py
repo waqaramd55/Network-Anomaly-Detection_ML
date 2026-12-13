@@ -39,7 +39,9 @@ from .store import AlertStore
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_FLOWS = 5000                 # most recent flows kept in memory for the flow explorer
+MAX_EDGES = 20_000              # host pairs remembered for the network map
 MAX_TIMELINE_KEYS = 86_400       # one bucket per second of traffic: at most one day
+ANOMALY = "Unknown anomaly"
 QUEUE_SIZE = 2000                # per WebSocket client
 SEVERITIES = ("none", "low", "medium", "high", "critical")
 
@@ -83,6 +85,14 @@ class SessionData:
         self.dst_ports: Counter = Counter()               # which services are used
         self.protocols: Counter = Counter()
         self.severities: Counter = Counter()
+        self.edges: dict[tuple[str, str], dict] = {}      # (src ip, dst ip) -> totals, for the network map
+        self.flooded: set[str] = set()                    # targets of a SYN flood
+
+    def _edge(self, src: str, dst: str) -> dict | None:
+        e = self.edges.get((src, dst))
+        if e is None and len(self.edges) < MAX_EDGES:
+            e = self.edges[(src, dst)] = {"flows": 0, "bytes": 0, "payload": 0, "attacks": Counter()}
+        return e
 
     def _bucket(self, ts: float) -> list[int]:
         s = int(ts)
@@ -108,11 +118,61 @@ class SessionData:
             self.src_bytes[e["src_ip"]] += e["ip_bytes"]
             self.dst_ports[f"{e['protocol']}/{e['dst_port']}"] += 1
             self.protocols[e["protocol"]] += 1
+            edge = self._edge(e["src_ip"], e["dst_ip"])
+            if edge is not None:
+                edge["flows"] += 1
+                edge["bytes"] += e["ip_bytes"]
+                edge["payload"] += e["payload_bytes"]
 
     def add_alert(self, a: dict) -> None:
         with self.lock:
             self._bucket(a["time"])[3] += 1
             self.severities[a["severity"]] += 1
+            if a["label"] == "SYN flood":
+                self.flooded.add(a["dst_ip"])              # many (spoofed) sources: the target is what matters
+            elif a["src_ip"] and a["dst_ip"]:
+                edge = self._edge(a["src_ip"], a["dst_ip"])
+                if edge is not None:
+                    edge["attacks"][a["label"]] += 1
+
+    def graph(self, sources: int = 10, targets: int = 8) -> dict:
+        """Who talks to whom, reduced to something readable: the busiest hosts by name, attackers
+        always, everything else folded into groups ("600 one-packet sources")."""
+        with self.lock:
+            # a known attack names the link; "Unknown anomaly" only if there is nothing more specific
+            edges = [(s, d, e["flows"], e["bytes"], e["payload"],
+                      max(e["attacks"], key=lambda a: (a != ANOMALY, e["attacks"][a]), default=None))
+                     for (s, d), e in self.edges.items()]
+            flooded = set(self.flooded)
+        weight_s, weight_d = Counter(), Counter()
+        rank = {None: 0, ANOMALY: 1 << 50}                        # confirmed attackers are never folded away
+        for s, d, flows, size, payload, attack in edges:
+            anonymous = d in flooded and payload == 0 and flows <= 2 and not attack
+            if not anonymous:
+                weight_s[s] += size + rank.get(attack, 1 << 70)
+            weight_d[d] += size + (1 << 70 if d in flooded else rank.get(attack, 1 << 70))
+        keep_s = {s for s, _ in weight_s.most_common(sources)}
+        keep_d = {d for d, _ in weight_d.most_common(targets)}
+        links: dict[tuple, dict] = {}
+        for s, d, flows, size, payload, attack in edges:
+            flood = d in flooded and payload == 0 and flows <= 2 and not attack and s not in keep_s
+            src = ("flood", d) if flood else ("host", s) if s in keep_s else ("others", "")
+            dst = ("host", d) if d in keep_d else ("others", "")
+            link = links.setdefault((src, dst), {"flows": 0, "bytes": 0, "attack": None, "hosts": set(), "dsts": set()})
+            link["flows"] += flows
+            link["bytes"] += size
+            link["hosts"].add(s)
+            link["dsts"].add(d)
+            if flood:
+                link["attack"] = "SYN flood"
+            elif attack and link["attack"] in (None, ANOMALY):
+                link["attack"] = attack
+        return {"links": [{"source": ":".join(s), "target": ":".join(d), "source_kind": s[0], "target_kind": d[0],
+                           "source_ip": s[1] if s[0] == "host" else None, "target_ip": d[1] if d[0] == "host" else None,
+                           "source_hosts": len(v["hosts"]), "target_hosts": len(v["dsts"]),
+                           "flows": v["flows"], "bytes": v["bytes"], "attack": v["attack"]}
+                          for (s, d), v in links.items()],
+                "hosts": len({s for s, *_ in edges} | {e[1] for e in edges})}
 
     def timeline_points(self, points: int) -> dict:
         """Timeline resampled to at most `points` buckets, gaps filled with zeros (for charts)."""
@@ -216,7 +276,10 @@ class Engine:
         d = self.detector(self.settings["model"])
         return {"variant": d.variant, "available": list(VARIANTS), "features": d.features, "classes": d.classes,
                 "n_trees": d.n_trees, "threshold": d.threshold, "default_threshold": d.default_threshold,
-                "autoencoder": d.ae.config}
+                "autoencoder": d.ae.config,
+                # centre of the benign training data per feature (undoing log1p(x + 1)): "what is normal?"
+                "typical_benign": {f: max(0.0, math.exp(float(m)) - 2) for f, m in
+                                   zip(d.features, d.scaler.to_dict()["mean"])}}
 
     # ------------------------------------------------------------------ status
     @property
