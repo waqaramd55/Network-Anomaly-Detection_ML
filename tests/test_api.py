@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from scapy.utils import wrpcap
 
-from backend.main import create_app
+from backend.main import ROOT, create_app
 from backend.service import clean
 from engine.detector import MODEL_DIR, VARIANTS
 from tests.test_pipeline import ATTACKER, WEB, build_demo_packets
@@ -180,3 +180,9 @@ def test_graph_keeps_real_attackers_when_many_hosts_look_unusual():
     d.add_alert({"time": 1.0, "severity": "medium", "label": "PortScan", "src_ip": "10.0.9.9", "dst_ip": "10.0.0.1"})
     links = d.graph()["links"]
     assert [x["attack"] for x in links if x["source_ip"] == "10.0.9.9"] == ["PortScan"]
+
+@pytest.mark.skipif(not (ROOT / "frontend" / "dist" / "index.html").exists(), reason="dashboard not built")
+@pytest.mark.parametrize("path", ["/", "/alerts", "/index.html"])
+def test_dashboard_page_is_never_served_stale(client, path):
+    r = client.get(path)
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"

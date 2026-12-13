@@ -266,13 +266,17 @@ def create_app(db_path: str | Path = DEFAULT_DB, preload: bool = True, stats_int
     if (dist / "index.html").exists():
         app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
 
+        # no-cache = "ask me before reusing your copy". Without it a browser may keep showing an
+        # old dashboard after a rebuild. (Files in /assets have a new name in every build.)
+        fresh = {"Cache-Control": "no-cache"}
+
         @app.get("/{path:path}", include_in_schema=False)
         def dashboard(path: str):
             if path.startswith(("api/", "ws")):
                 raise HTTPException(404, "not found")
             file = (dist / path).resolve()
             if path and file.is_file() and file.is_relative_to(dist.resolve()):   # e.g. favicon.svg
-                return FileResponse(file)
-            return FileResponse(dist / "index.html")
+                return FileResponse(file, headers=fresh)
+            return FileResponse(dist / "index.html", headers=fresh)
 
     return app
