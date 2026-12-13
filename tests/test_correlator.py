@@ -1,7 +1,7 @@
 """Tests for cross-flow correlation (port scans, host sweeps, SYN floods)."""
 from engine.correlator import FlowCorrelator
 from engine.flow import FlowTable
-from engine.packet import ACK, RST, SYN
+from engine.packet import ACK, PSH, RST, SYN
 from tests.test_flow import HANDSHAKE, pkt
 
 
@@ -78,3 +78,54 @@ def test_port_scan_refusals_are_not_a_syn_flood():
     # 300 probes answered by RST: refused connections, NOT half-open ones
     alerts = run(scan(300), FlowCorrelator(port_threshold=20, syn_flood_threshold=200))
     assert [a.label for a in alerts] == ["PortScan"]
+
+
+# ---------------------------------------------------------------- repeated conversations
+def talk(start_us, client, sizes, server=("10.0.0.5", 21), gap_us=1000):
+    """One finished TCP conversation. sizes: positive = client sends n bytes, negative = server sends n."""
+    out = [pkt(start_us, "c2s", 0, SYN, 1024, client=client, server=server),
+           pkt(start_us + 50, "s2c", 0, SYN | ACK, 1024, client=client, server=server),
+           pkt(start_us + 90, "c2s", 0, ACK, 1024, client=client, server=server)]
+    for i, n in enumerate(sizes, 1):
+        out.append(pkt(start_us + 90 + i * gap_us, "c2s" if n > 0 else "s2c", abs(n), PSH | ACK, 1024, client=client, server=server))
+    return out + [pkt(start_us + 90 + (len(sizes) + 1) * gap_us, "c2s", 0, RST | ACK, 0, client=client, server=server)]
+
+
+def many(n, every_us, sizes, **kw):
+    packets = [p for i in range(n) for p in talk(i * every_us, ("192.168.1.10", 30000 + i), sizes, **kw)]
+    return sorted(packets, key=lambda p: p.ts)
+
+
+LOGIN = [-20, 12, -34, 15, -23]
+
+
+def test_repeated_logins_are_password_guessing():
+    packets = many(25, 500_000, LOGIN + [12, -34])
+    alerts = run(packets, FlowCorrelator())
+    assert [a.label for a in alerts] == ["BruteForce"]
+    assert alerts[0].evidence == {"conversations": 20, "port": 21, "window_s": 60.0}
+
+
+def test_a_few_logins_are_normal():
+    assert run(many(10, 500_000, LOGIN + [12, -34]), FlowCorrelator()) == []
+
+
+def test_request_flood():
+    alerts = run(many(250, 20_000, [200, -1400]), FlowCorrelator())
+    assert [a.label for a in alerts] == ["DoS"] and alerts[0].evidence["conversations"] == 200
+
+
+def test_a_busy_browser_is_not_a_flood():
+    assert run(many(120, 50_000, [200, -1400]), FlowCorrelator()) == []
+
+
+def test_connections_that_never_finish_a_request():
+    alerts = run(many(25, 10_000, [100, 8, 8, 8], gap_us=4_000_000), FlowCorrelator())
+    assert [a.label for a in alerts] == ["DoS"] and "without ever" in alerts[0].description
+
+
+def test_old_hosts_are_forgotten():
+    c = FlowCorrelator()
+    run(many(5, 1000, LOGIN), c)
+    run(talk(200_000_000, ("192.168.1.99", 5), [10, -10]), c)
+    assert {k[1] for k in c.repeats} == {"192.168.1.99"}

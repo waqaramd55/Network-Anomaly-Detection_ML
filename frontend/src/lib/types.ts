@@ -2,7 +2,7 @@
 // TypeScript checks every use of them at build time, so a typo such as `alert.src_iP` fails the build.
 
 export type Severity = "none" | "low" | "medium" | "high" | "critical";
-export type SessionKind = "live" | "pcap" | "demo";
+export type SessionKind = "live" | "lab" | "pcap" | "demo";
 export type SessionState = "starting" | "running" | "stopping" | "finished" | "stopped" | "failed";
 export type AlertStatus = "new" | "acknowledged" | "resolved" | "false_positive";
 export type DetectorName = "classifier" | "autoencoder" | "correlator";
@@ -30,7 +30,7 @@ export interface Settings {
 export interface Status {
   session: Session | null;
   busy: boolean;
-  admin: boolean;
+  capture_problem: string | null;   // why live capture is impossible, or null
   settings: Settings;
   dropped_events: number;
 }
@@ -183,6 +183,27 @@ export interface LabDraw {
   truth: { class: string; label: string; day: string };
   features: Record<string, number>;
   verdict: Verdict;
+}
+
+export type AttackName = "port_scan" | "password_guessing" | "web_flood" | "slow_connections";
+
+export interface AttackRun {
+  id: number;
+  attack: AttackName;
+  source: string;
+  started: number;
+  ended: number | null;
+  result: string | null;
+  state: "watching" | "detected" | "missed" | "stopped";
+  detections: { alert_id: number; label: string; detector: DetectorName; after_s: number }[];
+}
+
+export interface AttackLab {
+  victim: string;
+  users: number;
+  visits: number;
+  false_alarms: number;
+  runs: AttackRun[];
 }
 
 export type PastSession = Session & { packets: number; flows: number; alerts: number };

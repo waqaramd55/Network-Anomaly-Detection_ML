@@ -4,7 +4,7 @@ import { useWidth } from "../lib/hooks";
 
 export interface Series {
   name: string;
-  colour: string;             // a CSS variable, so it follows the theme
+  colour: string;             // a CSS variable
   values: number[];
 }
 

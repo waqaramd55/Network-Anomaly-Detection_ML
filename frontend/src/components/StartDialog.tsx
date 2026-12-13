@@ -1,5 +1,5 @@
 // The ways to start an analysis, reachable from every page.
-import { FlaskConical, Loader2, Radio, Upload, X } from "lucide-react";
+import { Crosshair, FlaskConical, Loader2, Radio, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
@@ -22,7 +22,7 @@ export default function StartDialog({ onClose }: { onClose: () => void }) {
   const [iface, setIface] = useState("");
   const [busy, setBusy] = useState<"demo" | "live" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const admin = status?.admin ?? false;
+  const problem = status?.capture_problem ?? null;
 
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal();
@@ -59,13 +59,15 @@ export default function StartDialog({ onClose }: { onClose: () => void }) {
             {busy === "demo" && <Loader2 className="size-4 animate-spin" />}Run demo
           </button>
         </Option>
+        <Option icon={<Crosshair />} title="Open the attack lab" text="Launch real attacks inside this computer and see which ones are caught.">
+          <button className="btn btn-line" onClick={() => { ref.current?.close(); navigate("/lab"); }}>Open the lab</button>
+        </Option>
         <Option icon={<Upload />} title="Open a recording" text="A .pcap or .pcapng file saved from Wireshark or tcpdump.">
           <button className="btn btn-line" onClick={() => { ref.current?.close(); navigate("/recordings"); }}>Choose file</button>
         </Option>
         <Option icon={<Radio />} title="Watch this computer’s network" last
-          text={admin ? "Reads packet headers from a network card as they arrive."
-            : "Not available yet. Stop the server, then start it again from a PowerShell window opened with “Run as administrator”."}>
-          {admin && (
+          text={problem ?? "Reads the packet headers of this computer’s own traffic as they arrive."}>
+          {!problem && (
             <div className="flex w-full flex-wrap gap-2">
               <select id="iface" className="field flex-1" value={iface} onChange={(e) => setIface(e.target.value)} aria-label="Network card">
                 {ifaces.map((i) => <option key={i.name} value={i.name}>{i.name}{i.ip ? ` (${i.ip})` : ""}</option>)}

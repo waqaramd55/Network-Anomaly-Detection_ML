@@ -9,7 +9,7 @@ import { useAsync } from "../lib/hooks";
 import { useLive } from "../lib/live";
 import type { PastSession } from "../lib/types";
 
-const KIND = { live: "Live", pcap: "File", demo: "Demo" } as const;
+const KIND = { live: "Live", lab: "Attack lab", pcap: "File", demo: "Demo" } as const;
 const STATE: Record<string, string> = { finished: "Complete", stopped: "Stopped early", failed: "Failed", running: "Running", starting: "Starting", stopping: "Stopping" };
 const MAX = 500 * 1024 * 1024;
 
@@ -37,7 +37,7 @@ export default function Recordings() {
     }
   };
 
-  const reading = busy && s?.kind !== "live";
+  const reading = busy && s?.kind !== "live" && s?.kind !== "lab";
   return (
     <div className="wrap py-10">
       <PageTitle title="Recordings">Open a capture from Wireshark or tcpdump. Its packets go through exactly the same steps as live traffic.</PageTitle>
@@ -46,8 +46,8 @@ export default function Recordings() {
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy && !sending) void send(e.dataTransfer.files[0]); }}
-        className={clsx("block rounded-2xl bg-deep px-6 py-14 text-center text-ice outline-offset-4 focus-within:outline-2 focus-within:outline-traffic",
-          over && "bg-deep-2", busy || sending ? "cursor-default" : "cursor-pointer hover:bg-deep-2")}>
+        className={clsx("block rounded-2xl border-2 border-dashed border-line-strong bg-sky px-6 py-14 text-center text-ink outline-offset-4 focus-within:outline-2 focus-within:outline-traffic",
+          over && "border-traffic bg-[#d9e7ff]", busy || sending ? "cursor-default" : "cursor-pointer hover:border-traffic")}>
         <input id="pcap" type="file" accept=".pcap,.pcapng,.cap" className="sr-only" disabled={busy || !!sending}
           onChange={(e) => { void send(e.target.files?.[0]); e.target.value = ""; }} />
         {sending || reading ? (
@@ -56,15 +56,15 @@ export default function Recordings() {
               <Loader2 className="size-5 animate-spin" />{sending ? `Uploading ${sending.name}` : `Reading ${s?.source}`}
             </p>
             {reading && s?.progress != null && <Progress value={s.progress} />}
-            {reading && <p className="mt-3 text-ice-2">{fmtInt(stats?.packets ?? 0)} packets, {fmtInt(stats?.flows ?? 0)} conversations so far</p>}
+            {reading && <p className="mt-3 text-ink-2">{fmtInt(stats?.packets ?? 0)} packets, {fmtInt(stats?.flows ?? 0)} conversations so far</p>}
           </div>
         ) : busy ? (
-          <p className="font-display text-[20px]">Live watching is on. Stop it first to open a recording.</p>
+          <p className="font-display text-[20px]">{s?.kind === "lab" ? "The attack lab is running." : "Live watching is on."} Stop it first to open a recording.</p>
         ) : (
           <>
-            <FileUp className="mx-auto mb-4 size-9 text-[#9fd6ea]" strokeWidth={1.5} />
-            <p className="font-display text-[26px] text-white">{over ? "Drop it here" : "Drop a capture file here, or choose one"}</p>
-            <p className="mt-2 text-ice-2">.pcap or .pcapng, up to 500 MB. It stays on this computer and is deleted after reading.</p>
+            <FileUp className="mx-auto mb-4 size-9 text-traffic" strokeWidth={1.5} />
+            <p className="font-display text-[26px]">{over ? "Drop it here" : "Drop a capture file here, or choose one"}</p>
+            <p className="mt-2 text-ink-2">.pcap or .pcapng, up to 500 MB. It stays on this computer and is deleted after reading.</p>
           </>
         )}
       </label>
@@ -93,7 +93,7 @@ function Row({ h }: { h: PastSession }) {
       <td className="whitespace-nowrap tabular-nums">{fmtTime(h.started, true)}</td>
       <td className="max-w-[260px] truncate" title={h.source}>{h.source}</td>
       <td className="text-ink-2">{KIND[h.kind]}</td>
-      <td className={h.state === "failed" ? "text-attack-text" : "text-ink-2"} title={h.error ?? undefined}>{STATE[h.state]}</td>
+      <td className={h.state === "failed" ? "text-attack-text" : "text-ink-2"} title={h.error ?? undefined}>{h.state === "stopped" && (h.kind === "live" || h.kind === "lab") ? "Complete" : STATE[h.state]}</td>
       <td className="num">{h.ended ? fmtDuration(h.ended - h.started) : "–"}</td>
       <td className="num">{running ? "–" : fmtInt(h.packets)}</td>
       <td className="num">{running ? "–" : fmtInt(h.flows)}</td>

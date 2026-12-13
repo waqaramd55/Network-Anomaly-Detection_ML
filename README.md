@@ -46,7 +46,7 @@ flows, and uses a hybrid machine-learning model to classify traffic as **normal*
 | `engine/` | Live detection: sniffer, flow builder, feature extractor, detector |
 | `backend/` | FastAPI server |
 | `frontend/` | React dashboard |
-| `lab/` | Attack-lab scripts and captured traffic |
+| `lab/` | Generator for the synthetic demo capture |
 | `tests/` | Automated tests |
 | `reports/`, `docs/` | Figures and project report |
 
@@ -77,14 +77,34 @@ npm run build        # then open http://127.0.0.1:8000 (served by the backend)
 npm run dev          # or: development server with hot reload on http://localhost:5173
 ```
 
-Live capture (CLI `engine live` or the dashboard) needs a terminal opened with **Run as administrator**.
+Live capture and the attack lab need the Npcap driver. Administrator rights are needed only if Npcap was
+installed with "Restrict access to Administrators only"; the dashboard says so if that is the case.
+
+#### Attack lab
+
+The **Attack lab** page launches real attacks (port scan, password guessing, web flood, slow connections)
+against a small victim server while four ordinary users browse it, and reports whether each attack was
+detected, how fast and by which detector. Everything runs on the loopback network (127.0.0.0/8) inside
+this computer; the target address is fixed in `backend/attack_lab.py`.
+
+What it showed: the per-flow models, which score 99.35% detection on the CIC-IDS2017 test set, called
+almost all of this traffic normal (all password-guessing and slow connections, and about 99% of the flood).
+A single login or page request *is* normal; the repetition is not. Cross-flow rules in
+`engine/correlator.py` now count that repetition. Their limits were chosen by hand, partly after watching
+these attacks, so the lab demonstrates the system and is not a measurement of its accuracy.
+
+It also exposed a shortcut in the training data. About 1 in 300 ordinary page visits was called DoS or
+DDoS, always when the page happened to be about 11,600 bytes. In CIC-IDS2017, 83% of DoS flows and 64% of
+DDoS flows have a reply of that size (11,570-11,690 bytes), against 0.02% of benign flows: the attacked web
+page was always the same one, so the model partly learned the size of a page instead of the attack.
 
 #### API overview
 
 | Method & path | Purpose |
 |---|---|
 | `GET /api/session`, `GET /api/sessions` | current session status, history |
-| `POST /api/session/live` · `/pcap` · `/demo` · `/stop` | start live capture, upload a capture, run the synthetic demo, stop |
+| `POST /api/session/live` · `/lab` · `/pcap` · `/demo` · `/stop` | start live capture, the attack lab, an uploaded capture or the synthetic demo; stop |
+| `GET /api/attacks`, `POST /api/attacks/{name}` | attacks launched in the lab and whether they were detected; launch one |
 | `GET /api/stats` | counters, traffic timeline, top talkers, label and severity breakdown |
 | `GET /api/graph` | who talks to whom, for the network map |
 | `GET /api/flows`, `GET /api/flows/{id}` | recent flows (filterable), one flow with its 40 features |
@@ -107,5 +127,5 @@ Brunswick. The dataset is not included in this repository (size and license).
 
 ## Safety
 
-All attack traffic used for testing is generated only inside an isolated, host-only virtual network.
+All attack traffic used for testing stays on the loopback network inside this computer.
 Do not run scans or floods against networks you do not own.

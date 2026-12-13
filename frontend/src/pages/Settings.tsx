@@ -5,7 +5,6 @@ import { ErrorNote, Facts, PageTitle, Section, Segmented } from "../components/u
 import { api } from "../lib/api";
 import { useAsync } from "../lib/hooks";
 import { useLive } from "../lib/live";
-import { setTheme, useTheme, type Theme } from "../lib/theme";
 import type { FullSettings } from "../lib/types";
 
 const MODELS = [
@@ -15,7 +14,6 @@ const MODELS = [
 
 export default function Settings() {
   const { status, connection, refresh } = useLive();
-  const theme = useTheme();
   const loaded = useAsync(() => api.settings(), []);
   const [s, setS] = useState<FullSettings | null>(null);
   const [limit, setLimit] = useState(0);
@@ -64,7 +62,7 @@ export default function Settings() {
               const on = s.model === m.value;
               return (
                 <button key={m.value} role="radio" aria-checked={on} disabled={status?.busy} onClick={() => !on && void save({ model: m.value })}
-                  className={clsx("flex flex-col justify-start rounded-xl p-5 text-left outline-2 -outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60", on ? "bg-sunk outline-ink" : "outline-line hover:bg-sunk")}>
+                  className={clsx("flex flex-col justify-start rounded-xl p-5 text-left outline-2 -outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60", on ? "bg-sunk outline-traffic" : "outline-line hover:bg-sunk")}>
                   <span className="flex items-center justify-between font-display text-[18px] font-medium">{m.name}{on && <Check className="size-5" aria-label="Selected" />}</span>
                   <span className="mt-1 block text-[14px] text-ink-2">{m.text}</span>
                 </button>
@@ -91,14 +89,10 @@ export default function Settings() {
             options={[15, 30, 60, 120].map((n) => ({ value: String(n), label: `${n} seconds` }))} />
         </Section>
 
-        <Section title="Appearance">
-          <Segmented<Theme> label="Theme" value={theme} onChange={setTheme} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
-        </Section>
-
         <Section title="System">
           <Facts items={[
             ["Server", connection === "open" ? "Connected" : "Offline"],
-            ["Live watching", status?.admin ? "Available" : "Needs the server to be started as administrator"],
+            ["Live watching", status?.capture_problem ?? "Available"],
             ["Live messages skipped", `${status?.dropped_events ?? 0} (the full result is always loaded when an analysis ends)`],
             ["Privacy", "Only packet headers and sizes are analysed. Nothing leaves this computer."],
           ]} />

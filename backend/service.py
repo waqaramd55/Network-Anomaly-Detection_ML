@@ -1,9 +1,10 @@
 """
 The engine service: runs ONE analysis session at a time and keeps what the dashboard shows.
 
-    session = live capture on an interface   (needs administrator rights)
+    session = live capture on an interface
+            | the attack lab                  (real attacks, inside this computer only)
             | a PCAP file uploaded by the user
-            | the synthetic demo capture      (safe, works without administrator rights)
+            | the synthetic demo capture      (safe, works without a capture driver)
 
 Threads
     The packets are processed in a background thread (Scapy's sniffer thread, or a worker thread
@@ -27,14 +28,14 @@ import time
 from collections import Counter, OrderedDict
 from pathlib import Path
 
-from engine.cli import is_admin
 from engine.correlator import FlowCorrelator
 from engine.detector import MODEL_DIR, VARIANTS, Detector
 from engine.flow import IDLE_TIMEOUT
 from engine.packet import PacketInfo
 from engine.pipeline import Pipeline
-from engine.sniffer import LiveCapture, list_interfaces, read_pcap
+from engine.sniffer import DEFAULT_BPF, LiveCapture, capture_problem, list_interfaces, loopback_interface, read_pcap
 
+from . import attack_lab
 from .store import AlertStore
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -231,6 +232,7 @@ class Engine:
         self.pipeline: Pipeline | None = None
         self._capture: LiveCapture | None = None
         self._worker: threading.Thread | None = None
+        self.lab: attack_lab.AttackLab | None = None      # kept after the session ends, to show its results
         self._stop = threading.Event()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._subscribers: set[asyncio.Queue] = set()
@@ -289,7 +291,7 @@ class Engine:
     def status(self) -> dict:
         with self._lock:
             return {"session": dict(self.session) if self.session else None, "busy": self.running,
-                    "admin": is_admin(), "settings": dict(self.settings), "dropped_events": self.dropped_events}
+                    "capture_problem": capture_problem(), "settings": dict(self.settings), "dropped_events": self.dropped_events}
 
     def stats(self, points: int = 120) -> dict:
         p = self.pipeline
@@ -332,31 +334,68 @@ class Engine:
         self.publish({"type": "status", "data": self.status()})
 
     def start_live(self, iface: str) -> dict:
-        if not is_admin():
-            raise EngineError("live capture needs administrator rights: start the server from a "
-                              "'Run as administrator' terminal", 403)
+        self._need_capture()
         names = {i["name"] for i in list_interfaces()}
         if iface not in names:
             raise EngineError(f"unknown interface {iface!r}", 404)
         with self._lock:
             self._begin("live", iface, self.settings["live_idle_timeout"])
-            self._capture = LiveCapture(iface, self._on_packet)
+            self.lab = None
+            return self._start_capture(iface, DEFAULT_BPF)
+
+    def start_lab(self) -> dict:
+        """Real users and real attacks on the loopback network, watched like any other interface."""
+        self._need_capture()
+        iface = loopback_interface()
+        if iface is None:
+            raise EngineError("the loopback network cannot be captured: reinstall Npcap with loopback support", 503)
+        with self._lock:
+            self._begin("lab", "Attack lab", 10.0)
+            self.lab = attack_lab.AttackLab()
+            return self._start_capture(iface, attack_lab.BPF, self.lab)
+
+    def launch_attack(self, name: str) -> dict:
+        with self._lock:
+            if not self.running or self.session["kind"] != "lab":
+                raise EngineError("start the attack lab first", 409)
             try:
-                self._capture.start()
-            except Exception as exc:                         # e.g. Npcap not installed
-                self._end("failed", f"capture could not start: {exc}")
-                raise EngineError(f"capture could not start: {exc}", 500) from exc
-            self.session["state"] = "running"
-            self._worker = threading.Thread(target=self._live_loop, name="live-ticker", daemon=True)
-            self._worker.start()
+                return self.lab.launch(name)
+            except KeyError:
+                raise EngineError(f"unknown attack {name!r}", 404) from None
+            except RuntimeError as exc:
+                raise EngineError(str(exc), 409) from exc
+
+    @staticmethod
+    def _need_capture() -> None:
+        if problem := capture_problem():
+            raise EngineError(problem, 403)
+
+    def _start_capture(self, iface: str, bpf: str, lab: attack_lab.AttackLab | None = None) -> dict:
+        """Open the capture, then start the lab's traffic if there is one. Caller holds self._lock."""
+        self._capture = LiveCapture(iface, self._on_packet, bpf)
+        try:
+            self._capture.start()
+            if lab is not None:
+                lab.start()
+        except Exception as exc:                         # e.g. no rights, or the lab's port is taken
+            self._capture.stop()
+            self._end("failed", f"capture could not start: {exc}")
+            raise EngineError(f"capture could not start: {exc}", 500) from exc
+        self.session["state"] = "running"
+        self._worker = threading.Thread(target=self._live_loop, name="live-ticker", daemon=True)
+        self._worker.start()
         self.publish({"type": "status", "data": self.status()})
         return self.status()
 
     def _live_loop(self) -> None:
         # flows end on timeouts too, so the clock must advance even when no packets arrive
+        lab = self.lab if self.session["kind"] == "lab" else None
         while not self._stop.wait(1.0):
             self.pipeline.tick()
         try:
+            if lab is not None:
+                lab.stop()
+                time.sleep(0.3)                              # let the last packets arrive
             self._capture.stop()
             self.pipeline.finish()
             self._end("stopped")
@@ -443,6 +482,8 @@ class Engine:
         sid = self.session["id"]
         alert.update(id=self.store.add_alert(sid, alert), session_id=sid, status="new")
         self.data.add_alert(alert)
+        if self.lab is not None and self.session["kind"] == "lab":
+            self.lab.observe(alert)
         self.publish({"type": "alert", "data": alert})
 
     # ------------------------------------------------------------------ WebSocket fan-out

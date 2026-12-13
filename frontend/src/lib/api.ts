@@ -1,7 +1,7 @@
 // Typed REST client for the FastAPI backend. Paths are relative ("/api/..."), so the same code
 // works behind Vite's dev proxy and when the backend serves the built dashboard itself.
 import type {
-  Alert, AlertStatus, FlowDetail, FlowSummary, FullSettings, Graph, LabDraw, ModelInfo, NetInterface, Page,
+  Alert, AlertStatus, AttackLab, AttackName, AttackRun, FlowDetail, FlowSummary, FullSettings, Graph, LabDraw, ModelInfo, NetInterface, Page,
   PastSession, Settings, Stats, Status, Verdict,
 } from "./types";
 
@@ -69,10 +69,13 @@ export const api = {
   status: () => request<Status>("/api/session"),
   sessions: (limit = 50) => request<PastSession[]>(
     `/api/sessions${query({ limit })}`),
-  interfaces: () => request<{ admin: boolean; interfaces: NetInterface[] }>("/api/interfaces"),
+  interfaces: () => request<{ capture_problem: string | null; interfaces: NetInterface[] }>("/api/interfaces"),
 
   startDemo: () => request<Status>("/api/session/demo", { method: "POST" }),
   startLive: (iface: string) => request<Status>("/api/session/live", json("POST", { iface })),
+  startLab: () => request<Status>("/api/session/lab", { method: "POST" }),
+  attacks: () => request<AttackLab | null>("/api/attacks"),
+  launchAttack: (name: AttackName) => request<AttackRun>(`/api/attacks/${name}`, { method: "POST" }),
   stop: () => request<Status>("/api/session/stop", { method: "POST" }),
   uploadPcap: (file: File) => {
     const form = new FormData();

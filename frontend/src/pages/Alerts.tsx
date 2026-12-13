@@ -128,6 +128,7 @@ function AlertDetail({ id, onChanged }: { id: number; onChanged: () => void }) {
       <header>
         <SeverityMark severity={a.severity} />
         <h2 className="mt-2 text-[30px] tracking-[-0.015em]">{attackName(a.label)}</h2>
+        {a.detector === "correlator" && <p className="mt-3 max-w-[68ch] text-[16px]">{a.description}.</p>}
         {info && <p className="mt-3 max-w-[68ch] text-[16px] text-ink-2">{info.what}</p>}
         <div role="radiogroup" aria-label="Status of this alert" className="mt-5 flex flex-wrap gap-2">
           {STATUS.map((s) => (

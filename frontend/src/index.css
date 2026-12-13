@@ -3,49 +3,29 @@
 @import "@fontsource-variable/space-grotesk";
 @import "@fontsource-variable/jetbrains-mono";
 
-/* One colour meaning on every page: blue = traffic, pink = attack.
-   Chart colours were checked for colour-blind safety on both surfaces. */
+/* One colour meaning on every page: blue = traffic, orange = unusual, pink = attack.
+   The three were checked for colour-blind safety on white and on the sky band. */
 :root {
   color-scheme: light;
   --bg: #ffffff;
   --raised: #ffffff;
-  --sunk: #f0f5f6;
-  --line: #d9e3e6;
-  --line-strong: #b4c5cb;
-  --ink: #06222e;
-  --ink-2: #41606c;
-  --ink-3: #5d7883;
-  --traffic: #0b7fa8;
+  --sunk: #f1f6ff;
+  --sky: #eaf2ff;
+  --line: #d8e3f7;
+  --line-strong: #aabfe6;
+  --ink: #1c2b5a;
+  --ink-2: #4a5a86;
+  --ink-3: #5d6c96;
+  --traffic: #2563eb;
   --attack: #e0185f;
   --attack-text: #c00e4d;
-  --second: #e8741a;
+  --second: #d9650a;
   --ok: #0b7a55;
-  --sev-high: #d95f0a;
+  --sev-high: #d9650a;
   --sev-medium: #b98500;
-  --sev-low: #0b7fa8;
-  --btn: #06222e;
+  --sev-low: #2563eb;
+  --btn: #2456e6;
   --btn-ink: #ffffff;
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #071b24;
-  --raised: #0b2a37;
-  --sunk: #0d2e3c;
-  --line: #1a4150;
-  --line-strong: #2f6072;
-  --ink: #e8f4f8;
-  --ink-2: #a3c0ca;
-  --ink-3: #86a7b3;
-  --traffic: #2f9dc4;
-  --attack: #f0407f;
-  --attack-text: #ff7aa8;
-  --second: #e07a28;
-  --ok: #4fc79a;
-  --sev-high: #f08a3c;
-  --sev-medium: #dcae2c;
-  --sev-low: #4db4d8;
-  --btn: #dff1f7;
-  --btn-ink: #06222e;
 }
 
 @theme inline {
@@ -70,13 +50,7 @@
   --color-sev-medium: var(--sev-medium);
   --color-sev-low: var(--sev-low);
   --color-sev-none: var(--ink-3);
-  /* the deep band behind the header and the network map: the same in both themes */
-  --color-deep: #06222e;
-  --color-deep-2: #0e3443;
-  --color-deep-line: #1d4a5b;
-  --color-ice: #dff1f7;
-  --color-ice-2: #9fc3d0;
-  --color-hot: #ff4d8d;
+  --color-sky: var(--sky);               /* the band behind the headline and the network map */
 }
 
 @layer base {
@@ -89,9 +63,8 @@
   ::selection { background: color-mix(in oklab, var(--traffic) 30%, transparent); }
   * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   :focus-visible { outline: 2px solid var(--traffic); outline-offset: 2px; }
-  .on-deep :focus-visible { outline-color: var(--color-ice); }
   dialog { margin: auto; color: inherit; }
-  dialog::backdrop { background: rgb(3 18 25 / 0.6); }
+  dialog::backdrop { background: rgb(28 43 90 / 0.45); }
 }
 
 @layer components {
@@ -101,13 +74,9 @@
       whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-main { background: var(--btn); color: var(--btn-ink); }
-  .btn-main:hover:not(:disabled) { background: color-mix(in oklab, var(--btn) 84%, var(--traffic)); }
-  .btn-line { @apply border border-line-strong text-ink; }
+  .btn-main:hover:not(:disabled) { background: color-mix(in oklab, var(--btn) 86%, var(--ink)); }
+  .btn-line { @apply border border-line-strong bg-raised text-ink; }
   .btn-line:hover:not(:disabled) { @apply bg-sunk; }
-  .btn-ice { @apply bg-ice text-deep; }
-  .btn-ice:hover:not(:disabled) { @apply bg-white; }
-  .btn-deep { @apply border border-[#3a6b7d] text-ice; }
-  .btn-deep:hover:not(:disabled) { @apply bg-deep-2; }
   .field {
     @apply h-10 min-w-0 rounded-lg border border-line-strong bg-raised px-3 text-[15px] text-ink placeholder:text-ink-3
       disabled:opacity-55;

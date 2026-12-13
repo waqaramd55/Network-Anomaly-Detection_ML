@@ -5,17 +5,53 @@ Live capture uses Npcap (Windows) / libpcap (Linux, macOS) through Scapy. The ne
 hands every frame it sees to the capture driver; a BPF (Berkeley Packet Filter) expression,
 compiled into the kernel driver, drops unwanted packets before they reach Python.
 
-Capturing requires administrator / root rights, because it gives raw access to all traffic
-on the interface.
+Who may capture: on Windows it depends on how Npcap was installed. By default every user may;
+with the option "Restrict Npcap driver's access to Administrators only" a normal program may not.
+Linux and macOS need root, because capturing gives raw access to all traffic on the interface.
 """
 from __future__ import annotations
 
+import ctypes
+import os
+import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from .packet import PacketInfo, parse_packet
 
 DEFAULT_BPF = "tcp or udp"       # only what the flow engine uses; ARP, ICMP etc. are dropped in the driver
+
+
+def is_admin() -> bool:
+    try:
+        if os.name == "nt":
+            return bool(ctypes.windll.shell32.IsUserAnAdmin())
+        return os.geteuid() == 0
+    except (AttributeError, OSError):
+        return False
+
+
+def capture_problem() -> str | None:
+    """Why this program cannot capture live traffic, or None if it can."""
+    if os.name != "nt":
+        return None if is_admin() else "Live capture needs root rights: start the server with sudo."
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Services\npcap\Parameters") as key:
+            try:
+                restricted = bool(winreg.QueryValueEx(key, "AdminOnly")[0])
+            except FileNotFoundError:
+                restricted = False
+    except OSError:
+        return "Live capture needs the Npcap driver, which is not installed (it comes with Wireshark, or from npcap.com)."
+    if restricted and not is_admin():
+        return "Npcap was installed for administrators only: start the server from a 'Run as administrator' terminal."
+    return None
+
+
+def loopback_interface() -> str | None:
+    """The network inside this computer (127.0.0.0/8)."""
+    return next((i["name"] for i in list_interfaces() if i["ip"].startswith("127.")), None)
 
 
 def list_interfaces() -> list[dict]:
@@ -66,8 +102,18 @@ class LiveCapture:
     def start(self) -> None:
         from scapy.all import AsyncSniffer
         # store=False: do not keep packets in memory (the flow table keeps only statistics)
-        self._sniffer = AsyncSniffer(iface=self.iface, filter=self.bpf, prn=self._handle, store=False)
+        # promisc=False: only traffic to and from this computer, not other people's on the same network
+        ready = threading.Event()
+        self._sniffer = AsyncSniffer(iface=self.iface, filter=self.bpf, prn=self._handle, store=False,
+                                     promisc=False, started_callback=ready.set)
         self._sniffer.start()
+        # The capture opens in its own thread, so an error there would pass unnoticed: wait for the result.
+        for _ in range(100):
+            if ready.wait(0.1):
+                return
+            if not self._sniffer.thread.is_alive():
+                raise RuntimeError(str(getattr(self._sniffer, "exception", None) or "the capture driver did not open"))
+        raise RuntimeError("the capture driver did not answer within 10 seconds")
 
     def stop(self) -> None:
         if self._sniffer is not None and self._sniffer.running:

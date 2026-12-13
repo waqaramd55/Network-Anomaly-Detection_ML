@@ -81,7 +81,7 @@ export const DETECTOR: Record<string, string> = {
 const FRIENDLY: Record<string, string> = {
   distinct_ports: "Different ports tried", sample_ports: "Ports tried", window_s: "Time window",
   distinct_hosts: "Different hosts tried", half_open: "Half-open connections", distinct_sources: "Different sources",
-  port: "Target port", act_data_pkt_fwd: "Forward packets with data", "Down/Up Ratio": "Download / upload ratio",
+  conversations: "Conversations counted", port: "Target port", act_data_pkt_fwd: "Forward packets with data", "Down/Up Ratio": "Download / upload ratio",
 };
 
 const PLAIN: Record<string, string> = {

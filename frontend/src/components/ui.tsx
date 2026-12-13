@@ -93,7 +93,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
       {options.map((o) => (
         <button key={o.value} role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)}
           className={clsx("h-8 shrink-0 rounded-full px-4 text-[14px] font-medium whitespace-nowrap transition-colors",
-            value === o.value ? "bg-raised text-ink shadow-[0_1px_3px_rgb(6_34_46/0.18)]" : "text-ink-2 hover:text-ink")}>
+            value === o.value ? "bg-raised text-ink shadow-[0_1px_3px_rgb(28_43_90/0.18)]" : "text-ink-2 hover:text-ink")}>
           {o.label}
         </button>
       ))}

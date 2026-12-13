@@ -105,10 +105,17 @@ def test_one_session_at_a_time(client):
     assert client.post("/api/session/stop").status_code == 409     # nothing running anymore
 
 
-def test_live_needs_admin_or_known_iface(client):
-    admin = client.get("/api/session").json()["admin"]
+def test_live_needs_capture_rights_and_a_known_iface(client):
+    problem = client.get("/api/session").json()["capture_problem"]
     r = client.post("/api/session/live", json={"iface": "no-such-interface"})
-    assert r.status_code == (404 if admin else 403)
+    assert r.status_code == (403 if problem else 404)
+
+
+def test_live_is_refused_with_the_reason(client, monkeypatch):
+    monkeypatch.setattr("backend.service.capture_problem", lambda: "no driver")
+    for path, body in (("live", {"iface": "Wi-Fi"}), ("lab", None)):
+        r = client.post(f"/api/session/{path}", json=body)
+        assert r.status_code == 403 and r.json()["detail"] == "no driver"
 
 
 def test_settings_threshold(client):

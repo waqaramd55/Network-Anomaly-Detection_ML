@@ -19,7 +19,7 @@ ALERT_STATUSES = ("new", "acknowledged", "resolved", "false_positive")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind       TEXT NOT NULL,              -- live / pcap / demo
+    kind       TEXT NOT NULL,              -- live / lab / pcap / demo
     source     TEXT NOT NULL,              -- interface name or file name
     model      TEXT NOT NULL,
     threshold  REAL NOT NULL,

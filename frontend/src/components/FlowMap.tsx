@@ -10,7 +10,7 @@ import type { GraphLink } from "../lib/types";
 interface Node { id: string; label: string; ip: string | null; size: number; y: number; rank: number }
 type Side = "source" | "target";
 
-const COLOUR = ["#5fb6d6", "#f2a154", "#ff4d8d"];           // by rank: normal, unusual, attack
+const COLOUR = ["var(--traffic)", "var(--second)", "var(--attack)"];           // by rank: normal, unusual, attack
 const rankOf = (l: GraphLink) => (!l.attack ? 0 : l.attack === "Unknown anomaly" ? 1 : 2);
 const shorten = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const keyOf = (l: GraphLink) => `${l.source}>${l.target}`;
@@ -90,9 +90,9 @@ export default function FlowMap({ links, height = 440, live, onPick }: {
       <g key={n.id} opacity={on ? 1 : 0.3} onPointerEnter={() => setHover(n.id)}
         onClick={() => n.ip && onPick(n.ip)} style={{ cursor: n.ip ? "pointer" : "default" }}>
         <rect x={left ? 0 : x2} y={n.y - 4} width={lw} height={Math.max(n.size + 8, 20)} fill="transparent" />
-        <rect x={left ? x1 - 4 : x2} y={n.y} width="4" height={Math.max(n.size, 3)} rx="1.5" fill={n.rank ? COLOUR[n.rank] : "#9fd6ea"} />
+        <rect x={left ? x1 - 4 : x2} y={n.y} width="4" height={Math.max(n.size, 3)} rx="1.5" fill={COLOUR[n.rank]} />
         <text x={left ? x1 - 12 : x2 + 12} y={n.y + n.size / 2 + 4.5} textAnchor={left ? "end" : "start"}
-          fontSize={narrow ? 11 : 13} fill="#dff1f7" style={{ fontFamily: n.ip ? "var(--font-mono)" : undefined }}>
+          fontSize={narrow ? 11 : 13} fill="var(--ink)" style={{ fontFamily: n.ip ? "var(--font-mono)" : undefined }}>
           {shorten(n.label, narrow ? 14 : 20)}<title>{n.label}</title>
         </text>
       </g>
@@ -103,8 +103,8 @@ export default function FlowMap({ links, height = 440, live, onPick }: {
     <div ref={ref} className="relative w-full" style={{ height }} onPointerLeave={() => setHover(null)}>
       {width > 0 && (
         <svg width={width} height={height} role="img" aria-label={`Network map with ${links.length} groups of conversations`}>
-          <text x={x1} y="13" textAnchor="end" fontSize="13" fill="#9fc3d0">Sources</text>
-          <text x={x2} y="13" fontSize="13" fill="#9fc3d0">Destinations</text>
+          <text x={x1} y="13" textAnchor="end" fontSize="13" fill="var(--ink-2)">Sources</text>
+          <text x={x2} y="13" fontSize="13" fill="var(--ink-2)">Destinations</text>
           <g transform="translate(0 32)">
             {bands.map(({ link, t, y1, y2 }) => {
               const d = `M${x1},${y1}C${mid},${y1} ${mid},${y2} ${x2},${y2}`;
@@ -130,8 +130,8 @@ export default function FlowMap({ links, height = 440, live, onPick }: {
               const tw = text.length * 7.4 + 20;
               return (
                 <g key={keyOf(link)} pointerEvents="none" opacity={shown(link) ? 1 : 0.25}>
-                  <rect x={x - tw / 2} y={y - 12} width={tw} height="24" rx="12" fill="#fff" />
-                  <text x={x} y={y + 4.5} textAnchor="middle" fontSize="13" fontWeight="600" fill="#b00c48">{text}</text>
+                  <rect x={x - tw / 2} y={y - 12} width={tw} height="24" rx="12" fill="#fff" stroke="var(--attack)" strokeWidth="1" />
+                  <text x={x} y={y + 4.5} textAnchor="middle" fontSize="13" fontWeight="600" fill="var(--attack-text)">{text}</text>
                 </g>
               );
             })}
@@ -141,12 +141,12 @@ export default function FlowMap({ links, height = 440, live, onPick }: {
         </svg>
       )}
       {!active && bands.some((b) => rankOf(b.link) === 1) && (
-        <p className="absolute right-0 bottom-0 flex items-center gap-2 text-[13px] text-ice-2">
+        <p className="absolute right-0 bottom-0 flex items-center gap-2 text-[13px] text-ink-2">
           <span className="h-2 w-5 rounded-[2px]" style={{ background: COLOUR[1] }} />Includes unusual traffic
         </p>
       )}
       {active && (
-        <p className="pointer-events-none absolute bottom-0 left-1/2 max-w-full -translate-x-1/2 truncate rounded-lg bg-ice px-3 py-1.5 text-[13px] text-deep">
+        <p className="pointer-events-none absolute bottom-0 left-1/2 max-w-full -translate-x-1/2 truncate rounded-lg bg-ink px-3 py-1.5 text-[13px] text-white">
           {sourceLabel(active)} to {active.target_ip ?? "other hosts"}: <b>{fmtInt(active.flows)}</b> flows, <b>{fmtBytes(active.bytes)}</b>
         </p>
       )}

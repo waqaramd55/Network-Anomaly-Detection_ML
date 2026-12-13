@@ -4,7 +4,7 @@ Command-line interface for the detection engine.
     python -m engine.cli interfaces                       list capturable network interfaces
     python -m engine.cli pcap  FILE [--all] [--csv OUT]   analyse a capture file
     python -m engine.cli live  --iface "Wi-Fi" [--seconds 60] [--idle 30]
-                                                          watch live traffic (run as Administrator)
+                                                          watch live traffic
 
 Common options: --model behaviour|full, --threshold X (autoencoder alarm threshold)
 """
@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import ctypes
 import os
 import sys
 import time
@@ -22,7 +21,7 @@ from .correlator import FlowCorrelator
 from .detector import Detector
 from .flow import IDLE_TIMEOUT
 from .pipeline import Pipeline
-from .sniffer import LiveCapture, list_interfaces, read_pcap
+from .sniffer import LiveCapture, capture_problem, list_interfaces, read_pcap
 
 # ---------------------------------------------------------------- terminal colours (ANSI)
 if os.name == "nt":
@@ -112,19 +111,9 @@ def cmd_pcap(args) -> None:
         print(f"  flows written to {args.csv}")
 
 
-def is_admin() -> bool:
-    if os.name == "nt":
-        try:
-            return bool(ctypes.windll.shell32.IsUserAnAdmin())
-        except Exception:
-            return False
-    return os.geteuid() == 0
-
-
 def cmd_live(args) -> None:
-    if not is_admin():
-        print("Live capture needs administrator rights: open PowerShell with 'Run as administrator' and try again.")
-        sys.exit(1)
+    if problem := capture_problem():
+        sys.exit(problem)
     p = build_pipeline(args, print_flow, print_alert, args.idle)
     cap = LiveCapture(args.iface, p.process)
     print(f"Capturing on '{args.iface}' for {args.seconds} s (Ctrl+C to stop early)...\n")
@@ -157,7 +146,7 @@ def main(argv=None) -> None:
     sp.add_argument("--idle", type=float, default=IDLE_TIMEOUT, help="flow idle timeout in seconds")
     sp.set_defaults(func=cmd_pcap)
 
-    sl = sub.add_parser("live", help="capture and classify live traffic (administrator)")
+    sl = sub.add_parser("live", help="capture and classify live traffic")
     sl.add_argument("--iface", required=True, help="interface name, see 'interfaces'")
     sl.add_argument("--seconds", type=int, default=60)
     sl.add_argument("--idle", type=float, default=30.0,

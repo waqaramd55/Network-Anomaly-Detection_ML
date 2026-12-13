@@ -81,17 +81,17 @@ export default function TestBench() {
 
       {draw && v && (
         <>
-          <div className="grid gap-px overflow-hidden rounded-2xl bg-deep-line text-ice sm:grid-cols-3">
+          <div className="grid gap-px overflow-hidden rounded-2xl bg-line-strong sm:grid-cols-3">
             {([
               ["It really was", className(draw.truth.class), `Recorded as ${draw.truth.label.replace(/�/g, "-")} on ${draw.truth.day}`],
               [what ? "With your changes, the models say" : "The models say", attackName(v.label),
                 v.label === "Unknown anomaly" ? "Flagged by the anomaly model" : `${fmtPct(v.confidence, 1)} sure`],
               ["Your draws so far", `${score.right} of ${score.total} right`, what ? "Changed flows are not counted" : isRight(draw) ? "This one was right" : "This one was wrong"],
             ] as const).map(([k, big, sub]) => (
-              <div key={k} className="bg-deep p-6" aria-live="polite">
-                <p className="text-[14px] text-ice-2">{k}</p>
-                <p className="mt-1 font-display text-[26px] leading-tight font-medium text-white">{big}</p>
-                <p className="mt-1 text-[14px] text-ice-2">{sub}</p>
+              <div key={k} className="bg-sky p-6" aria-live="polite">
+                <p className="text-[14px] text-ink-2">{k}</p>
+                <p className="mt-1 font-display text-[26px] leading-tight font-medium">{big}</p>
+                <p className="mt-1 text-[14px] text-ink-2">{sub}</p>
               </div>
             ))}
           </div>

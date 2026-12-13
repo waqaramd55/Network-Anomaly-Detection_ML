@@ -11,7 +11,7 @@ REST + WebSocket API for the dashboard (FastAPI).
 Run (from the project root):
     .venv\\Scripts\\python.exe -m backend              http://127.0.0.1:8000  (docs: /docs)
 
-Live capture also needs that terminal to be "Run as administrator". The server listens on
+Live capture and the attack lab need the Npcap driver (it comes with Wireshark). The server listens on
 127.0.0.1 only: it controls packet capture, so it must not be reachable from the network.
 """
 from __future__ import annotations
@@ -107,7 +107,7 @@ def create_app(db_path: str | Path = DEFAULT_DB, preload: bool = True, stats_int
 
     @app.get("/api/interfaces", tags=["system"])
     def interfaces():
-        return {"admin": engine.status()["admin"], "interfaces": list_interfaces()}
+        return {"capture_problem": engine.status()["capture_problem"], "interfaces": list_interfaces()}
 
     # ------------------------------------------------------------ sessions
     @app.get("/api/session", tags=["session"])
@@ -125,6 +125,20 @@ def create_app(db_path: str | Path = DEFAULT_DB, preload: bool = True, stats_int
     @app.post("/api/session/demo", tags=["session"])
     def start_demo():
         return engine.start_demo()
+
+    @app.post("/api/session/lab", tags=["session"])
+    def start_attack_lab():
+        """Start the attack lab: a victim, ordinary users and a capture, all on 127.0.0.0/8."""
+        return engine.start_lab()
+
+    @app.get("/api/attacks", tags=["session"])
+    def attacks():
+        """The attacks launched in the latest lab session, and whether each one was detected."""
+        return engine.lab.state() if engine.lab else None
+
+    @app.post("/api/attacks/{name}", tags=["session"])
+    def launch_attack(name: str):
+        return engine.launch_attack(name)                # a name from a fixed list: no target can be given
 
     @app.post("/api/session/pcap", tags=["session"])
     async def upload_pcap(file: UploadFile = File(...)):

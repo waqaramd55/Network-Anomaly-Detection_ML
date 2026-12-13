@@ -234,7 +234,7 @@ function Dataset() {
       </div>
       <Section title="How it was divided" note="Every type keeps the same share in each part.">
         <div className="flex h-16 gap-[2px] text-[14px] font-medium text-white">
-          {([["Training", split.train, "#0b6f94"], ["Validation", split.val, "#41606c"], ["Test", split.test, "#06222e"]] as const).map(([k, n, c]) => (
+          {([["Training", split.train, "#2456e6"], ["Validation", split.val, "#0f7f8c"], ["Test", split.test, "#7a3fd0"]] as const).map(([k, n, c]) => (
             <div key={k} className="min-w-0 overflow-hidden rounded-[4px] px-3 py-2.5 leading-tight" style={{ flex: n, background: c }}>{k}<br /><span className="font-normal">{fmtCompact(n)}</span></div>
           ))}
         </div>
