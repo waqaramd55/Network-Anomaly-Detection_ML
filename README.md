@@ -4,7 +4,7 @@ A real-time network intrusion detection system (NIDS). It captures live packets,
 flows, and uses a hybrid machine-learning model to classify traffic as **normal** or **anomalous**
 (DoS, DDoS, port scan, brute force, web attacks, botnet), with an explanation for every alert.
 
-> Computer Networks project (PBL). Status: **in development**.
+> Computer Networks project (PBL). Status: **complete** (report and viva notes: private Claude Doc).
 
 ## How it works
 
@@ -28,7 +28,7 @@ flows, and uses a hybrid machine-learning model to classify traffic as **normal*
 
 ## Networking concepts covered
 
-- Packet capture (Npcap/libpcap, promiscuous mode, BPF filters)
+- Packet capture (Npcap/libpcap, BPF filters)
 - IP / TCP / UDP headers, TCP flags, three-way handshake and connection teardown
 - Flows identified by the 5-tuple (src IP, dst IP, src port, dst port, protocol), NetFlow-style
 - Traffic statistics: throughput, packet rates, inter-arrival times
@@ -63,7 +63,7 @@ pip install -r requirements.txt
 ### Running
 
 ```powershell
-.venv\Scripts\python.exe -m pytest -q                    # all tests
+.venv\Scripts\python.exe -m pytest -q                    # all tests (stop any running attack lab first)
 .venv\Scripts\python.exe -m engine pcap capture.pcap     # analyse a capture from the command line
 .venv\Scripts\python.exe -m backend                      # API on http://127.0.0.1:8000 (docs at /docs)
 ```

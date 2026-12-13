@@ -13,7 +13,11 @@ import { useLive } from "../lib/live";
 import type { Session, Stats } from "../lib/types";
 
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
-const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+// Sentence case that leaves DoS, DDoS and SYN as they are written.
+const sentence = (s: string) => {
+  const t = s.replace(/\b[A-Z][a-z]+\b/g, w => w.toLowerCase());
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
 
 /** The finding, as a headline. */
 function headline(session: Session, stats: Stats | null, busy: boolean): string {
@@ -21,7 +25,7 @@ function headline(session: Session, stats: Stats | null, busy: boolean): string 
   const labels = Object.entries(stats?.alert_labels ?? {}).sort((a, b) => b[1] - a[1]).map(([l]) => l);
   const attacks = labels.filter((l) => l !== "Unknown anomaly");
   if (attacks.length > 3) return `${attacks.length} kinds of attack detected`;
-  if (attacks.length) return sentence(`${list(attacks.map(attackName))} detected`).replace("Syn ", "SYN ").replace(" syn ", " SYN ");
+  if (attacks.length) return sentence(`${list(attacks.map(attackName))} detected`);
   if (labels.length) return "Some unusual traffic, no known attack";
   if (busy) return stats?.flows ? "All clear so far" : "Listening for traffic";
   return stats?.flows ? "No attacks found" : "No traffic was recorded";
