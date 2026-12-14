@@ -27,16 +27,27 @@ export function SeverityMark({ severity }: { severity: Severity }) {
   );
 }
 
-export function Section({ title, note, action, children, className }: {
-  title?: ReactNode; note?: ReactNode; action?: ReactNode; children: ReactNode; className?: string;
+export type Tone = "blue" | "aqua" | "pink" | "amber" | "indigo";
+const CHIP: Record<Tone, string> = { blue: "chip-blue", aqua: "chip-aqua", pink: "chip-pink", amber: "chip-amber", indigo: "chip-indigo" };
+
+export function Chip({ icon, tone = "blue" }: { icon: ReactNode; tone?: Tone }) {
+  return <span className={clsx("chip", CHIP[tone])} aria-hidden>{icon}</span>;
+}
+
+/** A white panel with a heading. */
+export function Section({ title, note, action, icon, tone, children, className }: {
+  title?: ReactNode; note?: ReactNode; action?: ReactNode; icon?: ReactNode; tone?: Tone; children: ReactNode; className?: string;
 }) {
   return (
-    <section className={clsx("min-w-0", className)}>
+    <section className={clsx("panel", className)}>
       {(title || action) && (
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-          <div className="min-w-0">
-            {title && <h2>{title}</h2>}
-            {note && <p className="mt-1 max-w-[65ch] text-[14px] text-ink-2">{note}</p>}
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div className={clsx("flex min-w-0 gap-3.5", note ? "items-start" : "items-center")}>
+            {icon && <Chip icon={icon} tone={tone} />}
+            <div className="min-w-0">
+              {title && <h2>{title}</h2>}
+              {note && <p className="mt-0.5 max-w-[95ch] text-[14px] text-pretty text-ink-2">{note}</p>}
+            </div>
           </div>
           {action}
         </div>
@@ -46,15 +57,32 @@ export function Section({ title, note, action, children, className }: {
   );
 }
 
-export function PageTitle({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+/** The title band. Every page starts with it, so titles, buttons and content sit in the same place everywhere. */
+export function PageHead({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-[34px] leading-[1.08] tracking-[-0.02em]">{title}</h1>
-        {children && <p className="mt-2 max-w-[68ch] text-[16px] text-ink-2">{children}</p>}
+    <header className="head relative overflow-hidden">
+      <Streams />
+      <div className="wrap relative flex min-h-[232px] flex-wrap content-start items-start justify-between gap-x-10 gap-y-4 pt-9 pb-20">
+        <div className="min-w-0 lg:flex-1">
+          <h1 className="text-[30px] leading-[1.12] tracking-[-0.02em] sm:text-[38px]">{title}</h1>
+          {children && <p className="mt-2 max-w-[88ch] text-[16px] text-pretty text-ink-2">{children}</p>}
+        </div>
+        {action && <div className="max-w-full lg:pt-0.5">{action}</div>}
       </div>
-      {action}
-    </div>
+    </header>
+  );
+}
+
+/** Calm streams of traffic and one that does not belong: the picture behind every title. */
+function Streams() {
+  return (
+    <svg viewBox="0 0 900 232" preserveAspectRatio="xMaxYMid slice" fill="none" aria-hidden
+      className="absolute inset-y-0 right-0 h-full w-full opacity-40 [mask-image:linear-gradient(to_right,transparent_15%,black_80%)] md:w-[68%] md:opacity-100">
+      {([[-30, 22, "#2563eb", 0.2], [28, 9, "#0d8f93", 0.3], [74, 30, "#2563eb", 0.13], [128, 12, "#0d8f93", 0.24], [176, 24, "#ffffff", 0.55], [250, 16, "#2563eb", 0.16]] as const).map(([y, w, c, o], i) => (
+        <path key={y} d={`M0 ${y}C380 ${y} 460 ${96 + i * 20} 900 ${96 + i * 20}`} stroke={c} strokeWidth={w} opacity={o} />
+      ))}
+      <path d="M0 290C380 290 470 70 900 70" stroke="var(--attack)" strokeWidth="9" opacity="0.5" />
+    </svg>
   );
 }
 
@@ -89,11 +117,11 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
   value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-full bg-sunk p-1">
+    <div role="radiogroup" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-full border border-line bg-sunk p-1 [scrollbar-width:none]">
       {options.map((o) => (
         <button key={o.value} role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)}
           className={clsx("h-8 shrink-0 rounded-full px-4 text-[14px] font-medium whitespace-nowrap transition-colors",
-            value === o.value ? "bg-raised text-ink shadow-[0_1px_3px_rgb(28_43_90/0.18)]" : "text-ink-2 hover:text-ink")}>
+            value === o.value ? "bg-btn text-white" : "text-ink-2 hover:text-ink")}>
           {o.label}
         </button>
       ))}

@@ -1,9 +1,9 @@
 // The attack lab: launch a real attack against a victim inside this computer, and see whether it is caught.
-import { Check, Crosshair, KeyRound, Loader2, Play, Radar, Snail, Waves, X } from "lucide-react";
+import { Check, Crosshair, KeyRound, Lightbulb, Loader2, Network, Play, Radar, Server, ShieldCheck, Snail, Target, Users, Waves, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import FlowMap from "../components/FlowMap";
-import { Empty, ErrorNote, PageTitle, Section } from "../components/ui";
+import FlowMap, { MapKey } from "../components/FlowMap";
+import { Chip, Empty, ErrorNote, PageHead, Section } from "../components/ui";
 import { api } from "../lib/api";
 import { fmtInt, fmtTime } from "../lib/format";
 import { useAsync } from "../lib/hooks";
@@ -58,44 +58,43 @@ export default function Lab() {
 
   return (
     <>
-      <section className="bg-sky">
-        <div className="wrap py-10">
-          <PageTitle title="Attack lab"
+          <PageHead title="Attack lab"
             action={!on && <button className="btn btn-main" disabled={pending !== null || status?.busy || !!problem} onClick={() => act("start", api.startLab)}>
                   {pending === "start" ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}{runs.length ? "Start a new lab" : "Start the lab"}
                 </button>}>
             Launch a real attack and watch whether it is caught. All of it happens inside this computer, on addresses that start with 127. Nothing reaches the network.
-          </PageTitle>
-          <div className="mb-6 empty:hidden"><ErrorNote message={error ?? problem ?? (status?.busy && !isLab ? "Another analysis is running. Stop it first to start the lab." : null)} /></div>
+          </PageHead>
+      <div className="page">
+        <Section title={graph?.links.length ? "Who is talking to whom" : "Who takes part"} icon={<Network />} action={!!graph?.links.length && <MapKey />}>
+          <div className="mb-5 empty:hidden"><ErrorNote message={error ?? problem ?? (status?.busy && !isLab ? "Another analysis is running. Stop it first to start the lab." : null)} /></div>
           {graph?.links.length
             ? <FlowMap links={graph.links} height={320} live={on} onPick={(ip) => navigate(`/traffic?ip=${encodeURIComponent(ip)}`)} />
             : on ? <p className="grid h-[320px] place-items-center text-ink-2">Four users are starting to browse the victim’s web server…</p>
             : (
               <dl className="grid gap-x-10 gap-y-5 sm:grid-cols-3">
-                {[["The victim", "127.0.0.10", "Runs a small web server and a login server."],
-                  ["Ordinary users", "127.0.0.21 to 24", "Load pages the whole time, so there is normal traffic to tell apart."],
-                  ["The attacker", "127.0.0.61 and up", "Gets a new address for every attack, so each alert can be traced."]].map(([k, ip, t]) => (
-                  <div key={k}><dt className="font-display text-[18px] font-medium">{k}</dt><dd className="mt-1"><span className="ip">{ip}</span><span className="mt-1 block text-ink-2">{t}</span></dd></div>
+                {([["The victim", "127.0.0.10", "Runs a small web server and a login server.", <Server />, "indigo"],
+                  ["Ordinary users", "127.0.0.21 to 24", "Load pages the whole time, so there is normal traffic to tell apart.", <Users />, "blue"],
+                  ["The attacker", "127.0.0.61 and up", "Gets a new address for every attack, so each alert can be traced.", <Crosshair />, "pink"]] as const).map(([k, ip, t, icon, tone]) => (
+                  <div key={k} className="flex gap-3.5"><Chip icon={icon} tone={tone} /><div><dt className="font-display text-[18px] font-medium">{k}</dt><dd className="mt-0.5"><span className="ip">{ip}</span><span className="mt-1 block text-ink-2">{t}</span></dd></div></div>
                 ))}
               </dl>
             )}
-        </div>
-      </section>
+        </Section>
 
-      <div className="wrap grid gap-x-14 gap-y-12 py-12 lg:grid-cols-2">
-        <Section title="Choose an attack" note={on ? undefined : "Start the lab first."}>
-          <ul className="border-t border-line">
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Section title="Choose an attack" icon={<Target />} tone="indigo" note={on ? undefined : "Start the lab first."}>
+          <ul className="-my-4">
             {ATTACKS.map((a) => {
               const running = on && runs.some((r) => r.attack === a.id && r.ended === null);
               return (
-                <li key={a.id} className="flex items-center gap-4 border-b border-line py-4">
-                  <span className="text-attack [&>svg]:size-6">{a.icon}</span>
+                <li key={a.id} className="flex items-center gap-4 border-b border-line py-4 last:border-b-0">
+                  <Chip icon={a.icon} tone="pink" />
                   <div className="min-w-0 flex-1">
                     <h3>{a.name}</h3>
                     <p className="text-[14px] text-ink-2">{a.text} Takes about {a.takes}.</p>
                   </div>
-                  <button className="btn btn-line" disabled={!on || running || pending !== null} onClick={() => act(a.id, () => api.launchAttack(a.id))} aria-label={`Launch: ${a.name}`}>
-                    {running ? <Loader2 className="size-4 animate-spin" /> : <Crosshair className="size-4" />}{running ? "Running" : "Launch"}
+                  <button className="btn btn-line max-sm:w-10 max-sm:px-0" disabled={!on || running || pending !== null} onClick={() => act(a.id, () => api.launchAttack(a.id))} aria-label={`Launch: ${a.name}`}>
+                    {running ? <Loader2 className="size-4 animate-spin" /> : <Crosshair className="size-4" />}<span className="max-sm:sr-only">{running ? "Running" : "Launch"}</span>
                   </button>
                 </li>
               );
@@ -103,26 +102,27 @@ export default function Lab() {
           </ul>
         </Section>
 
-        <Section title="Was it caught?" note={lab && (runs.length > 0 || on)
+        <Section title="Was it caught?" icon={<ShieldCheck />} tone="aqua" note={lab && (runs.length > 0 || on)
           ? `${decided.length ? `${caught} of ${decided.length} attacks detected. ` : ""}${fmtInt(lab.visits)} ordinary page visits, ${fmtInt(lab.false_alarms)} false ${lab.false_alarms === 1 ? "alarm" : "alarms"}.`
           : undefined}>
           {runs.length === 0
             ? <Empty title="No attacks yet">Each attack you launch is listed here with the time it took to notice it, and which detector did.</Empty>
-            : <ul className="border-t border-line" aria-live="polite">{runs.map((r) => <Run key={r.id} r={r} />)}</ul>}
+            : <ul className="-my-4" aria-live="polite">{runs.map((r) => <Run key={r.id} r={r} />)}</ul>}
         </Section>
       </div>
 
-      <div className="wrap pb-14">
-        <Section title="What real traffic taught us">
-          <p className="max-w-[72ch] text-ink-2">
+        <Section title="What real traffic taught us" icon={<Lightbulb />} tone="amber">
+          <div className="grid gap-x-10 gap-y-4 lg:grid-cols-2">
+          <p className="text-ink-2">
             The models judge one conversation at a time. One login attempt or one page request is perfectly normal, so on this real traffic they let most of them pass,
             although they recognise the same kinds of attack in the test dataset. What gives the attack away is repetition, and the rules count exactly that.
             Their limits were set by hand, partly after watching these four attacks, so this page shows that the system works. It does not measure its accuracy.
           </p>
-          <p className="mt-4 max-w-[72ch] text-ink-2">
+          <p className="text-ink-2">
             About 1 in 300 ordinary visits is wrongly called an attack, when the page happens to be about 11.6 KB. In the training data, 83% of DoS flows
             received a reply of that size, because the same page was attacked every time. The model partly learned the size of one page.
           </p>
+          </div>
         </Section>
       </div>
     </>
@@ -133,7 +133,7 @@ function Run({ r }: { r: AttackRun }) {
   const first = r.detections[0];
   const by = [...new Set(r.detections.map((d) => DETECTOR[d.detector] ?? d.detector))].join(" and ");
   return (
-    <li className="border-b border-line py-4">
+    <li className="border-b border-line py-4 last:border-b-0">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h3>{nameOf(r.attack)}</h3>
         {r.state === "detected" ? <p className="flex items-center gap-2 font-medium text-ok"><Check className="size-4" />Detected {first.after_s < 0.1 ? "at once" : `after ${first.after_s.toFixed(1)} s`}</p>

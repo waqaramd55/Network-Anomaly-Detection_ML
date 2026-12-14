@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Loader2, Plus, Square } from "lucide-react";
+import { Activity, BellRing, Brain, Crosshair, FolderOpen, LayoutDashboard, Loader2, Plus, SlidersHorizontal, Square } from "lucide-react";
 import { useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useOutletContext } from "react-router-dom";
 import { api } from "../lib/api";
@@ -8,13 +8,13 @@ import { useLive } from "../lib/live";
 import StartDialog from "./StartDialog";
 
 const NAV = [
-  { to: "/", label: "Overview", end: true },
-  { to: "/traffic", label: "Traffic" },
-  { to: "/alerts", label: "Alerts" },
-  { to: "/lab", label: "Attack lab" },
-  { to: "/recordings", label: "Recordings" },
-  { to: "/model", label: "Model" },
-  { to: "/settings", label: "Settings" },
+  { to: "/", label: "Overview", Icon: LayoutDashboard, end: true },
+  { to: "/traffic", label: "Traffic", Icon: Activity },
+  { to: "/alerts", label: "Alerts", Icon: BellRing },
+  { to: "/lab", label: "Attack lab", Icon: Crosshair },
+  { to: "/recordings", label: "Recordings", Icon: FolderOpen },
+  { to: "/model", label: "Model", Icon: Brain },
+  { to: "/settings", label: "Settings", Icon: SlidersHorizontal },
 ];
 
 function Logo() {
@@ -46,9 +46,9 @@ function SessionControl({ onStart }: { onStart: () => void }) {
   }
   return (
     <div className="flex min-w-0 items-center gap-4">
-      <p className="hidden min-w-0 items-center gap-2 text-[14px] text-ink sm:flex">
+      <p className="hidden min-w-0 items-center gap-2 text-[14px] text-ink sm:flex lg:max-xl:hidden">
         <span className="blink size-2 shrink-0 rounded-full bg-ok" />
-        <span className="max-w-[240px] truncate">
+        <span className="max-w-[240px] truncate xl:max-2xl:max-w-[150px]">
           {s.kind === "lab" ? "Attack lab running" : s.kind === "live"
             ? `Watching ${s.source} for ${fmtDuration(Math.max(1, Math.round(Date.now() / 1000 - s.started)))}`
             : `Reading ${s.source}${s.progress ? `, ${Math.round(s.progress * 100)}%` : ""}`}
@@ -71,17 +71,17 @@ export default function Layout() {
   const open = useCallback(() => setStarting(true), []);
   return (
     <div className="flex min-h-full flex-col">
-      <header className="border-b border-line bg-raised">
-        <div className="wrap flex flex-wrap items-center gap-x-3 gap-y-1 py-3 sm:gap-x-8 lg:flex-nowrap">
+      <header className="z-30 border-b border-line bg-raised lg:sticky lg:top-0">
+        <div className="wrap flex flex-wrap items-center gap-x-3 gap-y-1 py-3 sm:gap-x-6 lg:flex-nowrap lg:max-xl:gap-x-3">
           <Logo />
-          <nav aria-label="Main" className="order-last -mx-3 flex w-[calc(100%+24px)] overflow-x-auto [scrollbar-width:none] lg:order-none lg:mx-0 lg:w-auto lg:flex-1">
-            {NAV.map(({ to, label, end }) => (
+          <nav aria-label="Main" className="order-last -mx-3 flex w-[calc(100%+24px)] gap-0.5 overflow-x-auto [scrollbar-width:none] lg:order-none lg:mx-0 lg:w-auto lg:flex-1">
+            {NAV.map(({ to, label, Icon, end }) => (
               <NavLink key={to} to={to} end={end} className={({ isActive }) => clsx(
-                "relative flex h-11 shrink-0 items-center px-3.5 text-[15px] transition-colors",
-                isActive ? "font-medium text-traffic after:absolute after:inset-x-3.5 after:bottom-1 after:h-[2px] after:bg-traffic" : "text-ink-2 hover:text-ink")}>
-                {label}
+                "flex h-10 shrink-0 items-center gap-2 rounded-full px-3.5 text-[15px] transition-colors lg:max-xl:px-2.5",
+                isActive ? "bg-sky font-medium text-[#1d4fd0]" : "text-ink-2 hover:bg-sunk hover:text-ink")}>
+                <Icon className="size-4 max-[1399px]:hidden" aria-hidden />{label}
                 {to === "/alerts" && newAlerts > 0 && (
-                  <span className="ml-2 rounded-full bg-attack px-1.5 text-[12.5px] leading-5 font-semibold text-white" aria-label={`${newAlerts} new`}>
+                  <span className="rounded-full bg-attack px-1.5 text-[12.5px] leading-5 font-semibold text-white" aria-label={`${newAlerts} new`}>
                     {newAlerts > 99 ? "99+" : newAlerts}
                   </span>
                 )}

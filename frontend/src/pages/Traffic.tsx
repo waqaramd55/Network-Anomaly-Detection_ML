@@ -1,10 +1,10 @@
-import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Download, X } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import FlowDrawer from "../components/FlowDrawer";
 import { useStart } from "../components/Layout";
 import TrafficChart from "../components/TrafficChart";
-import { Empty, ErrorNote, PageTitle, Section, SeverityMark } from "../components/ui";
+import { Empty, ErrorNote, PageHead, Section, SeverityMark } from "../components/ui";
 import { api, type FlowQuery } from "../lib/api";
 import { endpoint, fmtBytes, fmtDuration, fmtInt, fmtTime, SERVICES } from "../lib/format";
 import { download, toCsv, useAsync, useDebounced } from "../lib/hooks";
@@ -48,26 +48,25 @@ export default function Traffic() {
 
   if (!stats?.flows) {
     return (
-      <div className="wrap py-10">
-        <PageTitle title="Traffic" />
-        <Empty title={status?.busy ? "Waiting for the first conversation to end" : "No traffic to show yet"}
+      <>
+        <PageHead title="Traffic">Every conversation between two hosts, and what the models made of it.</PageHead>
+        <div className="page"><div className="panel"><Empty title={status?.busy ? "Waiting for the first conversation to end" : "No traffic to show yet"}
           action={!status?.busy && <button className="btn btn-main" onClick={start}>Start an analysis</button>}>
           A conversation is listed once it closes or goes quiet.
-        </Empty>
-      </div>
+        </Empty></div></div>
+      </>
     );
   }
 
   const total = data?.total ?? 0;
   const filtered = !!(ip || protocol || label);
   return (
-    <div className="wrap space-y-12 py-10">
-      <div>
-        <PageTitle title="Traffic">Every conversation between two hosts, and what the models made of it. Select one to see its measurements.</PageTitle>
-        <TrafficChart stats={stats} height={220} />
-      </div>
+    <>
+    <PageHead title="Traffic">Every conversation between two hosts, and what the models made of it. Select one to see its measurements.</PageHead>
+    <div className="page">
+      <TrafficChart stats={stats} height={220} />
 
-      <Section title={`${fmtInt(total)} ${filtered ? "matching " : ""}conversations`}
+      <Section title={`${fmtInt(total)} ${filtered ? "matching " : ""}conversations`} icon={<ArrowLeftRight />} tone="aqua"
         action={<button className="btn btn-line" onClick={() => void save()} disabled={!total}><Download className="size-4" />Save as CSV</button>}>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <input id="ip" className="field ip w-full sm:w-64" placeholder="Filter by IP address" value={ip} onChange={(e) => set("ip", e.target.value)} aria-label="Filter by IP address" />
@@ -129,5 +128,6 @@ export default function Traffic() {
       </Section>
       {open !== null && <FlowDrawer id={open} onClose={() => setOpen(null)} />}
     </div>
+    </>
   );
 }

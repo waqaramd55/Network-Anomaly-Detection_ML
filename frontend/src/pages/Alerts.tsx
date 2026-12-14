@@ -1,11 +1,11 @@
 import clsx from "clsx";
-import { Check, Download } from "lucide-react";
+import { Brain, Check, Download, Filter, ListChecks, SearchCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Opinions, reasonKind, Reasons } from "../components/Explain";
 import FlowDrawer from "../components/FlowDrawer";
 import { useStart } from "../components/Layout";
-import { bySeverity, Empty, ErrorNote, Facts, PageTitle, Section, SeverityMark } from "../components/ui";
+import { bySeverity, Empty, ErrorNote, Facts, PageHead, Section, SeverityMark } from "../components/ui";
 import { api } from "../lib/api";
 import { endpoint, fmtInt, fmtPct, fmtTime, SERVICES } from "../lib/format";
 import { download, toCsv, useAsync, useDebounced } from "../lib/hooks";
@@ -48,14 +48,17 @@ export default function Alerts() {
   const shown = selected ?? items[0]?.id ?? null;
 
   return (
-    <div className="wrap py-10">
-      <PageTitle title="Alerts"
+    <>
+      <PageHead title="Alerts"
         action={<button className="btn btn-line" disabled={!items.length}
           onClick={() => download("alerts.csv", toCsv(items as unknown as Record<string, unknown>[]))}><Download className="size-4" />Save as CSV</button>}>
         Each alert explains its evidence, so you can decide whether it is real.
-      </PageTitle>
+      </PageHead>
 
-      <div className="mb-6 flex flex-wrap gap-2">
+      <div className="page">
+
+      <div className="panel flex flex-wrap items-center gap-2 py-4!">
+        <span className="mr-2 flex items-center gap-2 text-[14px] text-ink-2"><Filter className="size-4" aria-hidden />Show</span>
         <select id="scope" className="field" value={scope} onChange={(e) => set({ session: e.target.value, id: "" })} aria-label="Session">
           {currentId && <option value="current">This session</option>}
           <option value="all">All sessions</option>
@@ -71,17 +74,17 @@ export default function Alerts() {
       <ErrorNote message={error} />
 
       {data && !items.length ? (
-        <Empty title={severity || state ? "No alerts match these filters" : "No alerts here"}
+        <div className="panel"><Empty title={severity || state ? "No alerts match these filters" : "No alerts here"}
           action={!currentId && <button className="btn btn-main" onClick={start}>Start an analysis</button>}>
           {severity || state ? "Choose “Any severity” or “Any status” to see more." : "Alerts appear the moment an attack or unusual traffic is found."}
-        </Empty>
+        </Empty></div>
       ) : (
-        <div className="grid items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">
-          <ul className="max-h-[42vh] overflow-y-auto border-t border-line lg:sticky lg:top-6 lg:max-h-[calc(100vh-48px)]" aria-label="Alerts">
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">
+          <ul className="panel max-h-[42vh] overflow-y-auto p-2! lg:sticky lg:top-[88px] lg:max-h-[calc(100vh-112px)]" aria-label="Alerts">
             {items.map((a) => (
-              <li key={a.id} className="border-b border-line">
+              <li key={a.id} className="border-b border-line last:border-b-0">
                 <button onClick={() => set({ id: String(a.id) })} aria-current={a.id === shown}
-                  className={clsx("block w-full px-4 py-3.5 text-left", a.id === shown ? "bg-sunk" : "hover:bg-sunk/60")}>
+                  className={clsx("block w-full rounded-xl px-4 py-3.5 text-left", a.id === shown ? "bg-sky" : "hover:bg-sunk/60")}>
                   <span className="flex items-center justify-between gap-3">
                     <span className={clsx("font-medium", ["resolved", "false_positive"].includes(a.status) && "text-ink-2 line-through decoration-1")}>{attackName(a.label)}</span>
                     <SeverityMark severity={a.severity} />
@@ -98,7 +101,8 @@ export default function Alerts() {
           {shown !== null && <AlertDetail key={shown} id={shown} onChanged={() => void reload()} />}
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -124,8 +128,8 @@ function AlertDetail({ id, onChanged }: { id: number; onChanged: () => void }) {
   };
 
   return (
-    <article className="min-w-0 space-y-10">
-      <header>
+    <article className="min-w-0 space-y-6">
+      <header className="panel">
         <SeverityMark severity={a.severity} />
         <h2 className="mt-2 text-[30px] tracking-[-0.015em]">{attackName(a.label)}</h2>
         {a.detector === "correlator" && <p className="mt-3 max-w-[68ch] text-[16px]">{a.description}.</p>}
@@ -139,24 +143,23 @@ function AlertDetail({ id, onChanged }: { id: number; onChanged: () => void }) {
           ))}
         </div>
         <div className="mt-3"><ErrorNote message={failed} /></div>
-      </header>
-
-      <Facts items={[
+        <div className="mt-6 border-t border-line pt-5"><Facts items={[
         ["From", a.src_ip ? <span className="ip">{endpoint(a.src_ip, a.src_port)}</span> : "Many sources"],
         ["To", a.dst_ip ? <><span className="ip">{endpoint(a.dst_ip, a.dst_port)}</span>{a.dst_port && SERVICES[a.dst_port] ? ` (${SERVICES[a.dst_port]})` : ""}</> : "Many hosts"],
         ["Time", fmtTime(a.time, true)],
         ["Found by", DETECTOR[a.detector]],
         ...(a.confidence != null ? [["Confidence", fmtPct(a.confidence, 1)] as [string, string]] : []),
         ...(info?.mitre ? [["MITRE ATT&CK", `${info.mitre.id}, ${info.mitre.name}`] as [string, string]] : []),
-      ]} />
+        ]} /></div>
+      </header>
 
-      <Section title={a.detector === "correlator" ? "The evidence" : "Why it was flagged"}>
+      <Section title={a.detector === "correlator" ? "The evidence" : "Why it was flagged"} icon={<SearchCheck />} tone="pink">
         <Reasons reasons={a.reasons} kind={reasonKind(a.detector)} label={a.label} />
       </Section>
-      {a.flow && <Section title="What each model said"><Opinions v={a.flow.verdict} /></Section>}
+      {a.flow && <Section title="What each model said" icon={<Brain />} tone="indigo"><Opinions v={a.flow.verdict} /></Section>}
 
       {info && (
-        <Section title="What to do">
+        <Section title="What to do" icon={<ListChecks />} tone="aqua">
           <ol className="max-w-[68ch] list-decimal space-y-1.5 pl-5 marker:text-ink-2">{info.steps.map((s) => <li key={s} className="pl-1">{s}</li>)}</ol>
         </Section>
       )}

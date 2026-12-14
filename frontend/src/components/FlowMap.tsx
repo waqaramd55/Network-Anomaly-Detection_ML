@@ -71,6 +71,17 @@ function layout(links: GraphLink[], height: number) {
   return { sources: [...src.nodes.values()], targets: [...dst.nodes.values()], bands };
 }
 
+/** What the three band colours mean. */
+export function MapKey() {
+  return (
+    <ul className="flex flex-wrap gap-x-5 gap-y-1 text-[13.5px] text-ink-2">
+      {["Ordinary", "Unusual", "Attack"].map((t, i) => (
+        <li key={t} className="flex items-center gap-2"><span className="h-2.5 w-5 rounded-[3px]" style={{ background: COLOUR[i] }} />{t}</li>
+      ))}
+    </ul>
+  );
+}
+
 export default function FlowMap({ links, height = 440, live, onPick }: {
   links: GraphLink[]; height?: number; live?: boolean; onPick: (ip: string) => void;
 }) {
@@ -82,6 +93,9 @@ export default function FlowMap({ links, height = 440, live, onPick }: {
   const x1 = lw, x2 = width - lw, mid = (x1 + x2) / 2;
   const shown = (l: GraphLink) => !hover || hover === keyOf(l) || hover === l.source || hover === l.target;
   const active = bands.find((b) => keyOf(b.link) === hover)?.link;
+
+  // on a phone the tags share one column, so each sits at least one tag height below the last
+  let lastTag = -Infinity;
 
   const host = (n: Node, side: Side) => {
     const left = side === "source";
@@ -125,7 +139,8 @@ export default function FlowMap({ links, height = 440, live, onPick }: {
               // a point early on the curve, stepped sideways so neighbouring tags do not touch
               const u = narrow ? 0.5 : 0.26 + (i % 3) * 0.17, v = 1 - u;
               const x = v ** 3 * x1 + 3 * v * u * mid + u ** 3 * x2;
-              const y = (v ** 3 + 3 * v * v * u) * y1 + (3 * v * u * u + u ** 3) * y2;
+              let y = (v ** 3 + 3 * v * v * u) * y1 + (3 * v * u * u + u ** 3) * y2;
+              if (narrow) lastTag = y = Math.max(y, lastTag + 27);
               const text = attackName(link.attack!);
               const tw = text.length * 7.4 + 20;
               return (
@@ -139,11 +154,6 @@ export default function FlowMap({ links, height = 440, live, onPick }: {
             {targets.map((n) => host(n, "target"))}
           </g>
         </svg>
-      )}
-      {!active && bands.some((b) => rankOf(b.link) === 1) && (
-        <p className="absolute right-0 bottom-0 flex items-center gap-2 text-[13px] text-ink-2">
-          <span className="h-2 w-5 rounded-[2px]" style={{ background: COLOUR[1] }} />Includes unusual traffic
-        </p>
       )}
       {active && (
         <p className="pointer-events-none absolute bottom-0 left-1/2 max-w-full -translate-x-1/2 truncate rounded-lg bg-ink px-3 py-1.5 text-[13px] text-white">

@@ -17,7 +17,7 @@ export default function FlowDrawer({ id, onClose }: { id: number; onClose: () =>
 
   return (
     <dialog ref={ref} onClose={onClose} onClick={(e) => e.target === ref.current && ref.current.close()} aria-label="Flow details"
-      className="drawer mr-0 h-full max-h-none w-full max-w-[640px] overflow-y-auto bg-bg p-0 text-ink">
+      className="drawer mr-0 h-full max-h-none w-full max-w-[640px] overflow-y-auto bg-raised p-0 text-ink">
       <div className="min-h-full p-6 sm:p-8">
         <div className="mb-6 flex items-start justify-between gap-4">
           <div>

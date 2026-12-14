@@ -1,8 +1,8 @@
 import clsx from "clsx";
-import { FileUp, Loader2 } from "lucide-react";
+import { FileUp, History, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ErrorNote, PageTitle, Progress, Section } from "../components/ui";
+import { ErrorNote, PageHead, Progress, Section } from "../components/ui";
 import { api } from "../lib/api";
 import { fmtBytes, fmtDuration, fmtInt, fmtTime } from "../lib/format";
 import { useAsync } from "../lib/hooks";
@@ -39,14 +39,16 @@ export default function Recordings() {
 
   const reading = busy && s?.kind !== "live" && s?.kind !== "lab";
   return (
-    <div className="wrap py-10">
-      <PageTitle title="Recordings">Open a capture from Wireshark or tcpdump. Its packets go through exactly the same steps as live traffic.</PageTitle>
+    <>
+      <PageHead title="Recordings">Open a capture from Wireshark or tcpdump. Its packets go through exactly the same steps as live traffic.</PageHead>
+      <div className="page">
+      <div className="panel">
 
       <label htmlFor="pcap"
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy && !sending) void send(e.dataTransfer.files[0]); }}
-        className={clsx("block rounded-2xl border-2 border-dashed border-line-strong bg-sky px-6 py-14 text-center text-ink outline-offset-4 focus-within:outline-2 focus-within:outline-traffic",
+        className={clsx("block rounded-2xl border-2 border-dashed border-line-strong bg-sunk px-6 py-14 text-center text-ink outline-offset-4 focus-within:outline-2 focus-within:outline-traffic",
           over && "border-traffic bg-[#d9e7ff]", busy || sending ? "cursor-default" : "cursor-pointer hover:border-traffic")}>
         <input id="pcap" type="file" accept=".pcap,.pcapng,.cap" className="sr-only" disabled={busy || !!sending}
           onChange={(e) => { void send(e.target.files?.[0]); e.target.value = ""; }} />
@@ -62,15 +64,16 @@ export default function Recordings() {
           <p className="font-display text-[20px]">{s?.kind === "lab" ? "The attack lab is running." : "Live watching is on."} Stop it first to open a recording.</p>
         ) : (
           <>
-            <FileUp className="mx-auto mb-4 size-9 text-traffic" strokeWidth={1.5} />
+            <span className="chip chip-blue mx-auto mb-4 size-14!"><FileUp /></span>
             <p className="font-display text-[26px]">{over ? "Drop it here" : "Drop a capture file here, or choose one"}</p>
             <p className="mt-2 text-ink-2">.pcap or .pcapng, up to 500 MB. It stays on this computer and is deleted after reading.</p>
           </>
         )}
       </label>
-      <div className="mt-4"><ErrorNote message={error ?? (s?.state === "failed" ? s.error : null)} /></div>
+      <div className="mt-4 empty:hidden"><ErrorNote message={error ?? (s?.state === "failed" ? s.error : null)} /></div>
+      </div>
 
-      <Section title="Past sessions" className="mt-12" note="Alerts are kept between restarts. Conversations are kept only for the latest session.">
+      <Section title="Past sessions" icon={<History />} tone="indigo" note="Alerts are kept between restarts. Conversations are kept only for the latest session.">
         <ErrorNote message={history.error} />
         {history.data?.length === 0 && <p className="text-ink-2">Nothing analysed yet.</p>}
         {!!history.data?.length && (
@@ -82,7 +85,8 @@ export default function Recordings() {
           </div>
         )}
       </Section>
-    </div>
+      </div>
+    </>
   );
 }
 

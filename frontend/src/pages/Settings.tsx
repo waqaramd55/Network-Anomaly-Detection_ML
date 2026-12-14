@@ -1,7 +1,7 @@
 import clsx from "clsx";
-import { Check, RotateCcw } from "lucide-react";
+import { Brain, Check, Gauge, RotateCcw, Server, Timer } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ErrorNote, Facts, PageTitle, Section, Segmented } from "../components/ui";
+import { ErrorNote, Facts, PageHead, Section, Segmented } from "../components/ui";
 import { api } from "../lib/api";
 import { useAsync } from "../lib/hooks";
 import { useLive } from "../lib/live";
@@ -45,24 +45,24 @@ export default function Settings() {
     }
   };
 
-  if (!s) return <div className="wrap py-10"><PageTitle title="Settings" /><ErrorNote message={loaded.error} /></div>;
+  if (!s) return <><PageHead title="Settings">Changes are saved as you make them and last until the server restarts.</PageHead>{loaded.error && <div className="page"><div className="panel"><ErrorNote message={loaded.error} /></div></div>}</>;
   const ratio = limit / s.default_threshold;
   const changed = Math.abs(ratio - 1) > 0.005;
 
   return (
-    <div className="wrap max-w-[980px]! py-10">
-      <PageTitle title="Settings" action={<p aria-live="polite" className="flex h-10 items-center gap-2 text-ok">{saved && <><Check className="size-4" />Saved</>}</p>}>
+    <>
+      <PageHead title="Settings" action={<p aria-live="polite" className="flex h-10 items-center gap-2 font-medium text-ok">{saved && <><Check className="size-4" />Saved</>}</p>}>
         Changes are saved as you make them and last until the server restarts.
-      </PageTitle>
-      <div className="mb-6"><ErrorNote message={error} /></div>
-      <div className="space-y-12">
-        <Section title="Detection model" note={status?.busy ? "Stop the running analysis to switch models." : "Applies to the next analysis."}>
+      </PageHead>
+      <div className="page">
+        {error && <div className="panel"><ErrorNote message={error} /></div>}
+        <Section title="Detection model" icon={<Brain />} tone="indigo" note={status?.busy ? "Stop the running analysis to switch models." : "Applies to the next analysis."}>
           <div role="radiogroup" aria-label="Detection model" className="grid gap-3 sm:grid-cols-2">
             {MODELS.map((m) => {
               const on = s.model === m.value;
               return (
                 <button key={m.value} role="radio" aria-checked={on} disabled={status?.busy} onClick={() => !on && void save({ model: m.value })}
-                  className={clsx("flex flex-col justify-start rounded-xl p-5 text-left outline-2 -outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60", on ? "bg-sunk outline-traffic" : "outline-line hover:bg-sunk")}>
+                  className={clsx("flex flex-col justify-start rounded-xl p-5 text-left outline-2 -outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60", on ? "bg-sky outline-traffic" : "outline-line hover:bg-sunk")}>
                   <span className="flex items-center justify-between font-display text-[18px] font-medium">{m.name}{on && <Check className="size-5" aria-label="Selected" />}</span>
                   <span className="mt-1 block text-[14px] text-ink-2">{m.text}</span>
                 </button>
@@ -71,7 +71,8 @@ export default function Settings() {
           </div>
         </Section>
 
-        <Section title="Sensitivity to unusual traffic" note="How odd a flow must look before the anomaly model raises an alert. Takes effect at once, even while watching."
+        <div className="grid gap-6 lg:grid-cols-2">
+        <Section title="Sensitivity to unusual traffic" icon={<Gauge />} tone="amber" note="How odd a flow must look before the anomaly model raises an alert. Takes effect at once, even while watching."
           action={changed && <button className="btn btn-line h-9" onClick={() => void save({ reset_threshold: true })}><RotateCcw className="size-4" />Recommended</button>}>
           <label htmlFor="limit" className="sr-only">Anomaly limit</label>
           <input id="limit" type="range" min={-1} max={1} step={0.01} value={Math.max(-1, Math.min(1, Math.log10(ratio)))}
@@ -84,12 +85,13 @@ export default function Settings() {
             : <span className="text-ink-2">, recommended. About 1 in 1,000 normal flows crosses it.</span>}</p>
         </Section>
 
-        <Section title="When a quiet conversation counts as finished" note="Live watching only. Shorter shows results sooner; training used 120 seconds, so longer is closer to how the models learned.">
+        <Section title="When a quiet conversation counts as finished" icon={<Timer />} tone="aqua" note="Live watching only. Shorter shows results sooner; training used 120 seconds, so longer is closer to how the models learned.">
           <Segmented label="Seconds of silence" value={String(idle)} onChange={(v) => void save({ live_idle_timeout: Number(v) })}
             options={[15, 30, 60, 120].map((n) => ({ value: String(n), label: `${n} seconds` }))} />
         </Section>
+        </div>
 
-        <Section title="System">
+        <Section title="System" icon={<Server />}>
           <Facts items={[
             ["Server", connection === "open" ? "Connected" : "Offline"],
             ["Live watching", status?.capture_problem ?? "Available"],
@@ -98,6 +100,6 @@ export default function Settings() {
           ]} />
         </Section>
       </div>
-    </div>
+    </>
   );
 }

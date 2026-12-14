@@ -1,3 +1,4 @@
+import { Activity } from "lucide-react";
 import { useState } from "react";
 import { fmtBits, fmtCompact, fmtInt, fmtTime } from "../lib/format";
 import type { Stats } from "../lib/types";
@@ -14,7 +15,7 @@ export default function TrafficChart({ stats, height = 250 }: { stats: Stats; he
   const show = (v: number) => (metric === "bits" ? fmtBits(v) : v > 0 && v < 10 && !Number.isInteger(v) ? v.toFixed(1) : fmtCompact(v));
   const alertBuckets = points.map((p, i) => ({ i, n: p.alerts })).filter((m) => m.n > 0);
   return (
-    <Section title="Traffic over time"
+    <Section title="Traffic over time" icon={<Activity />}
       note={`Per second${alertBuckets.length ? ". Pink lines mark the moments alerts were raised." : "."}`}
       action={<Segmented label="Measure" value={metric} onChange={setMetric}
         options={[{ value: "packets", label: "Packets" }, { value: "bits", label: "Speed" }, { value: "flows", label: "Flows" }]} />}>

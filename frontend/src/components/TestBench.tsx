@@ -1,7 +1,7 @@
 // Interactive model test: draw a real labelled flow from the test set, see the verdict, then
 // change its measurements and watch the decision move.
 import clsx from "clsx";
-import { Dices, RotateCcw } from "lucide-react";
+import { Brain, Dices, RotateCcw, SearchCheck, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { fmtPct } from "../lib/format";
@@ -58,37 +58,36 @@ export default function TestBench() {
     return () => { stale = true; };
   }, [changes, draw]);
 
-  if (classes.error) return <Empty title="The test flows are not on this computer">{classes.error}</Empty>;
-  if (!classes.data) return <div className="min-h-[400px]" />;
+  if (classes.error) return <div className="panel"><Empty title="The test flows are not on this computer">{classes.error}</Empty></div>;
+  if (!classes.data) return <div className="panel min-h-[400px]" />;
 
   const v = what ?? draw?.verdict;
   const usable = new Set(model?.features ?? []);
   const fields = draw ? [...new Set([...draw.verdict.reasons.map((r) => r.feature), ...COMMON])].filter((f) => usable.has(f)).slice(0, 8) : [];
 
   return (
-    <div className="space-y-10">
-      <div>
-        <p className="mb-3 text-ink-2">Draw a random flow whose true type is known:</p>
+    <div className="space-y-6">
+      <Section title="Draw a random flow whose true type is known" icon={<Dices />}>
         <div className="flex flex-wrap gap-2">
           {ORDER.filter((c) => classes.data![c]).map((c) => (
             <button key={c} onClick={() => void pick(c)} className={clsx("btn", draw?.truth.class === c ? "btn-main" : "btn-line")}>
-              {draw?.truth.class === c && <Dices className="size-4" />}{className(c)}
+              {className(c)}
             </button>
           ))}
         </div>
-      </div>
-      <ErrorNote message={error} />
+        {error && <div className="mt-4"><ErrorNote message={error} /></div>}
+      </Section>
 
       {draw && v && (
         <>
-          <div className="grid gap-px overflow-hidden rounded-2xl bg-line-strong sm:grid-cols-3">
+          <div className="grid gap-px overflow-hidden rounded-2xl border border-line bg-line-strong sm:grid-cols-3">
             {([
               ["It really was", className(draw.truth.class), `Recorded as ${draw.truth.label.replace(/�/g, "-")} on ${draw.truth.day}`],
               [what ? "With your changes, the models say" : "The models say", attackName(v.label),
                 v.label === "Unknown anomaly" ? "Flagged by the anomaly model" : `${fmtPct(v.confidence, 1)} sure`],
               ["Your draws so far", `${score.right} of ${score.total} right`, what ? "Changed flows are not counted" : isRight(draw) ? "This one was right" : "This one was wrong"],
             ] as const).map(([k, big, sub]) => (
-              <div key={k} className="bg-sky p-6" aria-live="polite">
+              <div key={k} className="finding p-6" aria-live="polite">
                 <p className="text-[14px] text-ink-2">{k}</p>
                 <p className="mt-1 font-display text-[26px] leading-tight font-medium">{big}</p>
                 <p className="mt-1 text-[14px] text-ink-2">{sub}</p>
@@ -96,16 +95,16 @@ export default function TestBench() {
             ))}
           </div>
 
-          <div className="grid gap-x-14 gap-y-12 lg:grid-cols-2">
-            <div className="min-w-0 space-y-10">
-              <Opinions v={v} />
+          <div className="grid items-start gap-6 lg:grid-cols-2">
+            <div className="min-w-0 space-y-6">
+              <Section title="What each model said" icon={<Brain />} tone="indigo"><Opinions v={v} /></Section>
               {v.reasons.length > 0
-                ? <Section title="Why"><Reasons reasons={v.reasons} kind={reasonKind(v.source)} label={v.label} /></Section>
-                : <p className="text-ink-2">Neither model raised an alarm, so there is nothing to explain.</p>}
+                ? <Section title="Why" icon={<SearchCheck />} tone="pink"><Reasons reasons={v.reasons} kind={reasonKind(v.source)} label={v.label} /></Section>
+                : <p className="panel text-ink-2">Neither model raised an alarm, so there is nothing to explain.</p>}
             </div>
-            <Section title="What if it were different?" note="Change a measurement and both models score the flow again. Values are changed one at a time, so some combinations could not occur on a real network."
+            <Section title="What if it were different?" icon={<SlidersHorizontal />} tone="aqua" note="Change a measurement and both models score the flow again. Values are changed one at a time, so some combinations could not occur on a real network."
               action={Object.keys(edit).length > 0 && <button className="btn btn-line h-9" onClick={() => setEdit({})}><RotateCcw className="size-4" />Reset</button>}>
-              <div className="border-t border-line">
+              <div>
                 {fields.map((f) => {
                   const original = draw.features[f];
                   const changed = edit[f] !== undefined;

@@ -73,21 +73,26 @@ export default function LineChart({ series, x, xLabel, yLabel, height = 240, are
               <text key={i} x={px(i)} y={height - 7} fontSize="12.5" fill="var(--ink-3)"
                 textAnchor={k === 0 ? "start" : k === xTicks.length - 1 ? "end" : "middle"}>{xLabel(x[i])}</text>
             ))}
-            {area && <path d={`${path(series[0].values)}L${px(n - 1)},${top + h}L${px(0)},${top + h}Z`} fill={series[0].colour} opacity="0.12" />}
+            {area && (
+              <>
+                <defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={series[0].colour} stopOpacity="0.32" /><stop offset="1" stopColor={series[0].colour} stopOpacity="0.03" /></linearGradient></defs>
+                <path d={`${path(series[0].values)}L${px(n - 1)},${top + h}L${px(0)},${top + h}Z`} fill="url(#area)" />
+              </>
+            )}
             {series.map((s) => (
               <path key={s.name} d={path(s.values)} fill="none" stroke={s.colour} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
             ))}
             {marks?.map((m) => (
               <g key={m.i}>
                 <line x1={px(m.i)} x2={px(m.i)} y1={top} y2={top + h} stroke="var(--attack)" strokeWidth="1.5" />
-                <circle cx={px(m.i)} cy={py(series[0].values[m.i])} r="5" fill="var(--attack)" stroke="var(--bg)" strokeWidth="2" />
+                <circle cx={px(m.i)} cy={py(series[0].values[m.i])} r="5" fill="var(--attack)" stroke="var(--raised)" strokeWidth="2" />
               </g>
             ))}
             {at !== null && (
               <g pointerEvents="none">
                 <line x1={px(at)} x2={px(at)} y1={top} y2={top + h} stroke="var(--ink-3)" />
                 {series.map((s) => (
-                  <circle key={s.name} cx={px(at)} cy={py(s.values[at])} r="4.5" fill={s.colour} stroke="var(--bg)" strokeWidth="2" />
+                  <circle key={s.name} cx={px(at)} cy={py(s.values[at])} r="4.5" fill={s.colour} stroke="var(--raised)" strokeWidth="2" />
                 ))}
               </g>
             )}

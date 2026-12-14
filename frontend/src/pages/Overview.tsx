@@ -1,10 +1,10 @@
-import { ArrowRight, Loader2 } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Brain, Database, Gauge, Layers, Loader2, Monitor, Network, Package, Radar, Server, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import FlowMap from "../components/FlowMap";
+import FlowMap, { MapKey } from "../components/FlowMap";
 import { useStart } from "../components/Layout";
 import TrafficChart from "../components/TrafficChart";
-import { Bars, bySeverity, ErrorNote, Section, SeverityMark } from "../components/ui";
+import { Bars, bySeverity, Chip, ErrorNote, PageHead, Section, SeverityMark } from "../components/ui";
 import { api } from "../lib/api";
 import { endpoint, fmtBits, fmtBytes, fmtCompact, fmtDuration, fmtInt, fmtTime, SERVICES } from "../lib/format";
 import { useAsync, useDebounced } from "../lib/hooks";
@@ -34,7 +34,7 @@ function headline(session: Session, stats: Stats | null, busy: boolean): string 
 export default function Overview() {
   const { status, stats, alerts } = useLive();
   const session = status?.session ?? null;
-  if (!status) return <div className="min-h-[60vh] bg-sky" />;
+  if (!status) return <PageHead title="Overview" />;
   if (!session) return <Welcome />;
   return <Result session={session} stats={stats} busy={status.busy} alerts={alerts} />;
 }
@@ -51,53 +51,49 @@ function Result({ session, stats, busy, alerts }: {
 
   return (
     <>
-      <section className="bg-sky">
-        <div className="wrap grid items-center gap-x-10 gap-y-8 pt-6 pb-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
-          <div className="min-w-0">
-            <h1 className="text-[clamp(34px,3.6vw,52px)] leading-[1.04] tracking-[-0.025em]">{headline(session, stats, busy)}</h1>
-            <p className="mt-4 max-w-[44ch] text-[17px] text-ink-2">
-              {session.error ?? (
-                <>
-                  {source}. {fmtInt(stats?.alerts ?? 0)} {stats?.alerts === 1 ? "alert" : "alerts"} in {fmtInt(stats?.flows ?? 0)} conversations
-                  {stats?.span_s ? ` over ${fmtDuration(stats.span_s)}` : ""}.
-                  {victim && <> Most targeted: <span className="ip text-ink">{victim}</span>.</>}
-                </>
-              )}
-            </p>
-            <dl className="mt-7 grid max-w-[420px] grid-cols-2 gap-x-8 gap-y-5">
-              {([
-                ["Packets", fmtCompact(stats?.packets ?? 0)],
-                ["Data", fmtBytes(stats?.ip_bytes ?? 0)],
-                ["Average speed", fmtBits(stats?.bits_per_s ?? 0)],
-                ["Hosts seen", fmtCompact(graph?.hosts ?? 0)],
-              ] as const).map(([k, v]) => (
-                <div key={k} className="flex flex-col-reverse">
-                  <dt className="text-[14px] text-ink-2">{k}</dt>
-                  <dd className="font-display text-[22px] leading-tight whitespace-nowrap sm:text-[26px] font-medium tabular-nums">{v}</dd>
-                </div>
-              ))}
-            </dl>
-            {alerts.length > 0 && (
-              <Link to="/alerts" className="btn btn-main mt-8">Review {alerts.length === 1 ? "the alert" : "the alerts"}<ArrowRight className="size-4" /></Link>
-            )}
-          </div>
-          <div className="min-w-0">
-            {graph?.links.length
-              ? <FlowMap links={graph.links} live={busy} onPick={(ip) => navigate(`/traffic?ip=${encodeURIComponent(ip)}`)} />
-              : <p className="grid h-[300px] place-items-center text-ink-2">{busy ? "The map appears when the first conversations end." : "Nothing to map."}</p>}
-          </div>
-        </div>
-      </section>
+      <PageHead title={headline(session, stats, busy)}
+        action={alerts.length > 0 && <Link to="/alerts" className="btn btn-main">Review {alerts.length === 1 ? "the alert" : "the alerts"}<ArrowRight className="size-4" /></Link>}>
+        {session.error ?? (
+          <>
+            {source}. {fmtInt(stats?.alerts ?? 0)} {stats?.alerts === 1 ? "alert" : "alerts"} in {fmtInt(stats?.flows ?? 0)} conversations
+            {stats?.span_s ? ` over ${fmtDuration(stats.span_s)}` : ""}.
+            {victim && <> Most targeted: <span className="ip text-ink">{victim}</span>.</>}
+          </>
+        )}
+      </PageHead>
+      <div className="page">
+        <dl className="panel grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
+          {([
+            ["Packets", fmtCompact(stats?.packets ?? 0), <Package />, "blue"],
+            ["Data", fmtBytes(stats?.ip_bytes ?? 0), <Database />, "aqua"],
+            ["Average speed", fmtBits(stats?.bits_per_s ?? 0), <Gauge />, "indigo"],
+            ["Hosts seen", fmtCompact(graph?.hosts ?? 0), <Monitor />, "amber"],
+          ] as const).map(([k, v, icon, tone]) => (
+            <div key={k} className="flex items-center gap-3.5">
+              <span className="max-sm:hidden"><Chip icon={icon} tone={tone} /></span>
+              <div className="flex min-w-0 flex-col-reverse">
+                <dt className="text-[14px] text-ink-2">{k}</dt>
+                <dd className="font-display text-[22px] leading-tight font-medium whitespace-nowrap tabular-nums sm:text-[26px]">{v}</dd>
+              </div>
+            </div>
+          ))}
+        </dl>
+        <Section title="Who is talking to whom" icon={<Network />} note="Each band is a group of conversations. Wider means more data. Select a host to see its traffic."
+          action={<MapKey />}>
+          {graph?.links.length
+            ? <FlowMap links={graph.links} live={busy} onPick={(ip) => navigate(`/traffic?ip=${encodeURIComponent(ip)}`)} />
+            : <p className="grid h-[300px] place-items-center text-ink-2">{busy ? "The map appears when the first conversations end." : "Nothing to map."}</p>}
+        </Section>
 
       {stats && stats.flows > 0 && (
-        <div className="wrap space-y-14 py-12">
-          <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,8fr)_minmax(0,5fr)]">
+        <>
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,8fr)_minmax(0,5fr)]">
             <TrafficChart stats={stats} />
-            <Section title="Most serious alerts" action={alerts.length > 0 && <Link to="/alerts" className="text-[14px] text-traffic underline-offset-4 hover:underline">All alerts</Link>}>
+            <Section title="Most serious alerts" icon={<ShieldAlert />} tone="pink" action={alerts.length > 0 && <Link to="/alerts" className="text-[14px] text-traffic underline-offset-4 hover:underline">All alerts</Link>}>
               {alerts.length === 0 ? <p className="text-ink-2">None in this session.</p> : (
-                <ul className="border-t border-line">
+                <ul className="-my-2">
                   {[...alerts].sort(bySeverity).slice(0, 4).map((a) => (
-                    <li key={a.id} className="border-b border-line">
+                    <li key={a.id} className="border-b border-line last:border-b-0">
                       <Link to={`/alerts?id=${a.id}`} className="-mx-3 block rounded-md px-3 py-3 hover:bg-sunk">
                         <span className="flex items-center justify-between gap-4">
                           <span className="font-medium">{attackName(a.label)}</span><SeverityMark severity={a.severity} />
@@ -112,8 +108,8 @@ function Result({ session, stats, busy, alerts }: {
               )}
             </Section>
           </div>
-          <div className="grid gap-x-14 gap-y-12 md:grid-cols-3">
-            <Section title="What the models decided">
+          <div className="grid gap-6 lg:grid-cols-3">
+            <Section title="What the models decided" icon={<Brain />} tone="indigo">
               <Bars labelWidth="44%" rows={Object.entries(stats.flow_labels).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({
                 key: k, label: attackName(k), value: n, text: fmtInt(n), attack: !["Benign", "Unscored"].includes(k),
               }))} />
@@ -121,21 +117,22 @@ function Result({ session, stats, busy, alerts }: {
                 <p className="mt-3 text-[14px] text-ink-2">Not scored: single packets with no duration. The cross-flow rules check those.</p>
               )}
             </Section>
-            <Section title="Busiest senders">
+            <Section title="Busiest senders" icon={<ArrowUpRight />}>
               <Bars labelWidth="48%" rows={stats.sources.slice(0, 6).map((s) => ({
                 key: s.ip, label: <span className="ip">{s.ip}</span>, value: s.bytes, text: fmtBytes(s.bytes),
                 onClick: () => navigate(`/traffic?ip=${encodeURIComponent(s.ip)}`),
               }))} />
             </Section>
-            <Section title="Services used">
+            <Section title="Services used" icon={<Server />} tone="aqua">
               <Bars labelWidth="44%" rows={stats.ports.slice(0, 6).map((p) => ({
                 key: p.service, label: serviceName(p.service), value: p.flows, text: `${fmtInt(p.flows)}`,
               }))} />
               <p className="mt-3 text-[14px] text-ink-2">Number of conversations per destination port.</p>
             </Section>
           </div>
-        </div>
+        </>
       )}
+      </div>
     </>
   );
 }
@@ -156,26 +153,29 @@ function Welcome() {
   };
   return (
     <>
-      <section className="relative overflow-hidden bg-sky">
-        <Ribbons />
-        <div className="wrap relative flex min-h-[min(620px,72vh)] flex-col justify-center py-16">
-          <h1 className="max-w-[13ch] text-[clamp(42px,6vw,76px)] leading-[0.98] tracking-[-0.035em]">See the attack inside the traffic</h1>
-          <p className="mt-6 max-w-[46ch] text-[18px] text-ink-2">
-            FlowSentinel groups packets into conversations, scores each one with two machine-learning models, and shows you why it raised an alert.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <button className="btn btn-main h-12 px-6" onClick={demo} disabled={busy}>{busy && <Loader2 className="size-4 animate-spin" />}Run the demo</button>
-            <button className="btn btn-line h-12 px-6" onClick={openStart}>Use my own traffic</button>
+      <PageHead title="See the attack inside the traffic">
+        FlowSentinel groups packets into conversations, scores each one with two machine-learning models, and shows you why it raised an alert.
+      </PageHead>
+      <div className="page">
+        <section className="panel relative overflow-hidden">
+          <Ribbons />
+          <div className="relative flex min-h-[320px] flex-col justify-center sm:px-4">
+            <h2 className="max-w-[18ch] text-[32px] leading-[1.1] tracking-[-0.02em] sm:text-[40px]">Start with the demo, or use your own traffic</h2>
+            <p className="mt-4 max-w-[46ch] text-[16px] text-ink-2">The demo is a made-up recording with a port scan and a SYN flood. Nothing is sent on your network.</p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <button className="btn btn-main h-12 px-6" onClick={demo} disabled={busy}>{busy && <Loader2 className="size-4 animate-spin" />}Run the demo</button>
+              <button className="btn btn-line h-12 px-6" onClick={openStart}>Use my own traffic</button>
+            </div>
+            <div className="mt-4 max-w-[520px] empty:hidden"><ErrorNote message={error} /></div>
           </div>
-          <div className="mt-4 max-w-[520px]"><ErrorNote message={error} /></div>
+        </section>
+        <div className="grid gap-6 md:grid-cols-3">
+          {([
+            ["Known attacks", "XGBoost learned normal traffic and six kinds of attack, from port scans to botnets, on 1.7 million labelled flows.", <ShieldAlert />, "pink"],
+            ["Unfamiliar traffic", "An autoencoder learned only what normal looks like, and flags flows it cannot reproduce.", <Radar />, "amber"],
+            ["Patterns across flows", "Scans and SYN floods look harmless one packet at a time. Rules over ten-second windows catch them.", <Layers />, "aqua"],
+          ] as const).map(([t, d, icon, tone]) => <Section key={t} title={t} icon={icon} tone={tone}><p className="text-ink-2">{d}</p></Section>)}
         </div>
-      </section>
-      <div className="wrap grid gap-x-14 gap-y-8 py-12 md:grid-cols-3">
-        {[
-          ["Known attacks", "XGBoost learned normal traffic and six kinds of attack, from port scans to botnets, on 1.7 million labelled flows."],
-          ["Unfamiliar traffic", "An autoencoder learned only what normal looks like, and flags flows it cannot reproduce."],
-          ["Patterns across flows", "Scans and SYN floods look harmless one packet at a time. Rules over ten-second windows catch them."],
-        ].map(([t, d]) => <div key={t}><h2>{t}</h2><p className="mt-2 text-ink-2">{d}</p></div>)}
       </div>
     </>
   );
