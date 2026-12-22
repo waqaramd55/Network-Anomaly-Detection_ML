@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Activity, BellRing, Brain, Crosshair, FolderOpen, LayoutDashboard, Loader2, Plus, SlidersHorizontal, Square } from "lucide-react";
+import { Activity, BellRing, Brain, Crosshair, FolderOpen, LayoutDashboard, Loader2, Moon, Plus, SlidersHorizontal, Square, Sun } from "lucide-react";
 import { useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useOutletContext } from "react-router-dom";
 import { api } from "../lib/api";
@@ -62,6 +62,24 @@ function SessionControl({ onStart }: { onStart: () => void }) {
   );
 }
 
+/** Light or dark. Remembered in the browser; the first choice follows the computer's own setting. */
+function ThemeToggle() {
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === "dark");
+  const flip = () => {
+    const next = !dark;
+    setDark(next);
+    if (next) document.documentElement.dataset.theme = "dark";
+    else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem("theme", next ? "dark" : "light"); } catch { /* private mode: not remembered */ }
+  };
+  return (
+    <button onClick={flip} className="grid size-10 shrink-0 place-items-center rounded-full text-ink-2 transition-colors hover:bg-sunk hover:text-ink"
+      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"} title={dark ? "Light mode" : "Dark mode"}>
+      {dark ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
+    </button>
+  );
+}
+
 /** Opens the "Start an analysis" dialog from any page. */
 export const useStart = () => useOutletContext<() => void>();
 
@@ -78,7 +96,7 @@ export default function Layout() {
             {NAV.map(({ to, label, Icon, end }) => (
               <NavLink key={to} to={to} end={end} className={({ isActive }) => clsx(
                 "flex h-10 shrink-0 items-center gap-2 rounded-full px-3.5 text-[15px] transition-colors lg:max-xl:px-2.5",
-                isActive ? "bg-sky font-medium text-[#1d4fd0]" : "text-ink-2 hover:bg-sunk hover:text-ink")}>
+                isActive ? "bg-sky font-medium text-(--nav-active)" : "text-ink-2 hover:bg-sunk hover:text-ink")}>
                 <Icon className="size-4 max-[1399px]:hidden" aria-hidden />{label}
                 {to === "/alerts" && newAlerts > 0 && (
                   <span className="rounded-full bg-attack px-1.5 text-[12.5px] leading-5 font-semibold text-white" aria-label={`${newAlerts} new`}>
@@ -89,6 +107,7 @@ export default function Layout() {
             ))}
           </nav>
           <div className="ml-auto flex min-w-0 items-center gap-2">
+            <ThemeToggle />
             <SessionControl onStart={open} />
           </div>
         </div>

@@ -145,7 +145,7 @@ export default function FlowMap({ links, height = 440, live, onPick }: {
               const tw = text.length * 7.4 + 20;
               return (
                 <g key={keyOf(link)} pointerEvents="none" opacity={shown(link) ? 1 : 0.25}>
-                  <rect x={x - tw / 2} y={y - 12} width={tw} height="24" rx="12" fill="#fff" stroke="var(--attack)" strokeWidth="1" />
+                  <rect x={x - tw / 2} y={y - 12} width={tw} height="24" rx="12" fill="var(--raised)" stroke="var(--attack)" strokeWidth="1" />
                   <text x={x} y={y + 4.5} textAnchor="middle" fontSize="13" fontWeight="600" fill="var(--attack-text)">{text}</text>
                 </g>
               );
@@ -156,7 +156,7 @@ export default function FlowMap({ links, height = 440, live, onPick }: {
         </svg>
       )}
       {active && (
-        <p className="pointer-events-none absolute bottom-0 left-1/2 max-w-full -translate-x-1/2 truncate rounded-lg bg-ink px-3 py-1.5 text-[13px] text-white">
+        <p className="pointer-events-none absolute bottom-0 left-1/2 max-w-full -translate-x-1/2 truncate rounded-lg bg-ink px-3 py-1.5 text-[13px] text-raised">
           {sourceLabel(active)} to {active.target_ip ?? "other hosts"}: <b>{fmtInt(active.flows)}</b> flows, <b>{fmtBytes(active.bytes)}</b>
         </p>
       )}

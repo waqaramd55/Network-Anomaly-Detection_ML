@@ -49,7 +49,7 @@ export default function Recordings() {
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy && !sending) void send(e.dataTransfer.files[0]); }}
         className={clsx("block rounded-2xl border-2 border-dashed border-line-strong bg-sunk px-6 py-14 text-center text-ink outline-offset-4 focus-within:outline-2 focus-within:outline-traffic",
-          over && "border-traffic bg-[#d9e7ff]", busy || sending ? "cursor-default" : "cursor-pointer hover:border-traffic")}>
+          over && "border-traffic bg-sky", busy || sending ? "cursor-default" : "cursor-pointer hover:border-traffic")}>
         <input id="pcap" type="file" accept=".pcap,.pcapng,.cap" className="sr-only" disabled={busy || !!sending}
           onChange={(e) => { void send(e.target.files?.[0]); e.target.value = ""; }} />
         {sending || reading ? (

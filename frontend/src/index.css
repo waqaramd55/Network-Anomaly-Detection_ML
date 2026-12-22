@@ -28,6 +28,63 @@
   --sev-low: #2563eb;
   --btn: #2456e6;
   --btn-ink: #ffffff;
+  --nav-active: #1d4fd0;
+  --head-a: #cfe0ff;
+  --head-b: #d2ebfb;
+  --head-c: #c6f0ea;
+  --finding-a: #dfeaff;
+  --finding-b: #dcf5f1;
+  --shadow: rgb(36 70 150 / 0.22);
+  --shadow-soft: rgb(36 70 150 / 0.05);
+  --chip-blue-bg: #dde8ff;   --chip-blue-fg: #1d4fd0;
+  --chip-aqua-bg: #cdf1ec;   --chip-aqua-fg: #08706f;
+  --chip-pink-bg: #ffdfe9;   --chip-pink-fg: #b80c49;
+  --chip-amber-bg: #ffe9c9;  --chip-amber-fg: #9a4b00;
+  --chip-indigo-bg: #e5e3ff; --chip-indigo-fg: #4a3fc4;
+  --stream-light: #ffffff;
+  --pulse: 0.6;               /* strength of the light pulses on the title streams */
+  --shimmer: rgb(255 255 255 / 0.65);
+}
+
+/* Night shift: the same three meanings (blue traffic, orange unusual, pink attack), brightened
+   so they keep their contrast on a dark background. Chosen with the toggle in the header. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1226;
+  --raised: #0f1830;
+  --sunk: #16213c;
+  --sky: #1d2c55;
+  --aqua: #2cc9c0;
+  --line: #233056;
+  --line-strong: #364a80;
+  --ink: #e7edff;
+  --ink-2: #a8b5d9;
+  --ink-3: #8794bd;
+  --traffic: #5b8dff;
+  --attack: #ff4f8e;
+  --attack-text: #ff86b0;
+  --second: #ff9d4d;
+  --ok: #3ad69e;
+  --sev-high: #ff9d4d;
+  --sev-medium: #f2c440;
+  --sev-low: #5b8dff;
+  --btn: #3b6cff;
+  --nav-active: #a9c3ff;
+  --head-a: #14204a;
+  --head-b: #10284a;
+  --head-c: #0e3340;
+  --finding-a: #182a5a;
+  --finding-b: #12354a;
+  --shadow: rgb(0 0 0 / 0.55);
+  --shadow-soft: rgb(0 0 0 / 0.3);
+  --chip-blue-bg: #1c2f66;   --chip-blue-fg: #9dbbff;
+  --chip-aqua-bg: #123f46;   --chip-aqua-fg: #6fe3d8;
+  --chip-pink-bg: #4a1530;   --chip-pink-fg: #ff9cc0;
+  --chip-amber-bg: #4a3011;  --chip-amber-fg: #ffc27a;
+  --chip-indigo-bg: #2a2763; --chip-indigo-fg: #bdb6ff;
+  --stream-light: #8fb0ff;
+  --pulse: 0.22;
+  --shimmer: rgb(255 255 255 / 0.07);
 }
 
 @theme inline {
@@ -60,6 +117,7 @@
 @layer base {
   html, body, #root { height: 100%; }
   html { scrollbar-gutter: stable; }     /* pages with and without a scrollbar line up */
+  html { transition: background-color .25s; }
   body { @apply bg-bg font-sans text-[15px] leading-normal text-ink antialiased; }
   h1, h2, h3 { @apply font-display font-medium; text-wrap: balance; }
   h2 { @apply text-[20px] leading-tight tracking-[-0.01em]; }
