@@ -8,9 +8,9 @@
    The three were checked for colour-blind safety on white and on the sky band. */
 :root {
   color-scheme: light;
-  --bg: #edf4fd;                        /* the page; content sits on white panels */
+  --bg: #ffffff;                        /* the page: content sits on it directly, no cards */
   --raised: #ffffff;
-  --sunk: #f1f6ff;
+  --sunk: #f2f5fb;
   --sky: #e2edff;
   --aqua: #0d8f93;
   --line: #d8e3f7;
@@ -119,9 +119,10 @@
   html { scrollbar-gutter: stable; }     /* pages with and without a scrollbar line up */
   html { transition: background-color .25s; }
   body { @apply bg-bg font-sans text-[15px] leading-normal text-ink antialiased; }
-  h1, h2, h3 { @apply font-display font-medium; text-wrap: balance; }
-  h2 { @apply text-[20px] leading-tight tracking-[-0.01em]; }
-  h3 { @apply text-[17px] leading-snug; }
+  h1, h2, h3 { @apply font-display font-semibold; text-wrap: balance; }
+  /* section titles stay small: the numbers under them should be the loudest thing */
+  h2 { @apply text-[16px] leading-snug; }
+  h3 { @apply text-[15px] leading-snug; }
   button, summary, select, [role="button"] { cursor: pointer; }
   ::selection { background: color-mix(in oklab, var(--traffic) 30%, transparent); }
   * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
@@ -133,20 +134,23 @@
 @layer components {
   .wrap { @apply mx-auto w-full max-w-[1360px] px-4 sm:px-8; }
   /* every page: the same title band, then panels that overlap its lower edge */
-  .head { background: linear-gradient(100deg, #cfe0ff 0%, #d2ebfb 52%, #c6f0ea 100%); }
-  .page { @apply relative mx-auto -mt-14 w-full max-w-[1360px] space-y-6 px-4 pb-14 sm:px-8; }
-  .panel {
-    @apply min-w-0 rounded-2xl border border-line bg-raised p-5 sm:p-6;
-    box-shadow: 0 1px 2px rgb(36 70 150 / 0.05), 0 12px 28px -16px rgb(36 70 150 / 0.22);
+  .head { background: linear-gradient(100deg, var(--head-a) 0%, var(--head-b) 52%, var(--head-c) 100%); }
+  .head::after {
+    content: ""; position: absolute; inset-inline: 0; bottom: 0; height: 40px; pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--bg));
   }
-  .finding { background: linear-gradient(100deg, #dfeaff, #dcf5f1); }
-  .chip { @apply grid size-10 shrink-0 place-items-center rounded-xl; }
+  .page { @apply relative mx-auto w-full max-w-[1360px] space-y-10 px-4 pt-6 pb-16 sm:px-8; }
+  .panel { @apply min-w-0 border-t border-line pt-6; }
+  /* no rule under the title band: the first section starts the page */
+  .page > .panel:first-child, .page > :first-child > .panel { @apply border-t-0 pt-0; }
+  .finding { background: linear-gradient(100deg, var(--finding-a), var(--finding-b)); }
+  .chip { @apply grid size-6 shrink-0 place-items-center; }
   .chip > svg { @apply size-5; }
-  .chip-blue { background: #dde8ff; color: #1d4fd0; }
-  .chip-aqua { background: #cdf1ec; color: #08706f; }
-  .chip-pink { background: #ffdfe9; color: #b80c49; }
-  .chip-amber { background: #ffe9c9; color: #9a4b00; }
-  .chip-indigo { background: #e5e3ff; color: #4a3fc4; }
+  .chip-blue { color: var(--chip-blue-fg); }
+  .chip-aqua { color: var(--chip-aqua-fg); }
+  .chip-pink { color: var(--chip-pink-fg); }
+  .chip-amber { color: var(--chip-amber-fg); }
+  .chip-indigo { color: var(--chip-indigo-fg); }
   .btn {
     @apply inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-medium
       whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50;

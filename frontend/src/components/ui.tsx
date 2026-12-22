@@ -34,20 +34,18 @@ export function Chip({ icon, tone = "blue" }: { icon: ReactNode; tone?: Tone }) 
   return <span className={clsx("chip", CHIP[tone])} aria-hidden>{icon}</span>;
 }
 
-/** A white panel with a heading. */
-export function Section({ title, note, action, icon, tone, children, className }: {
+/** A white panel with a heading. (`icon` and `tone` are accepted for older callers and ignored:
+ *  decorative icons beside every title added noise, not meaning.) */
+export function Section({ title, note, action, children, className }: {
   title?: ReactNode; note?: ReactNode; action?: ReactNode; icon?: ReactNode; tone?: Tone; children: ReactNode; className?: string;
 }) {
   return (
     <section className={clsx("panel", className)}>
       {(title || action) && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <div className={clsx("flex min-w-0 gap-3.5", note ? "items-start" : "items-center")}>
-            {icon && <Chip icon={icon} tone={tone} />}
-            <div className="min-w-0">
-              {title && <h2>{title}</h2>}
-              {note && <p className="mt-0.5 max-w-[95ch] text-[14px] text-pretty text-ink-2">{note}</p>}
-            </div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            {title && <h2>{title}</h2>}
+            {note && <p className="mt-0.5 max-w-[95ch] text-[14px] text-pretty text-ink-2">{note}</p>}
           </div>
           {action}
         </div>
@@ -58,13 +56,15 @@ export function Section({ title, note, action, icon, tone, children, className }
 }
 
 /** The title band. Every page starts with it, so titles, buttons and content sit in the same place everywhere. */
-export function PageHead({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+export function PageHead({ title, children, action, large }: { title: string; children?: ReactNode; action?: ReactNode; large?: boolean }) {
   return (
     <header className="head relative overflow-hidden">
       <Streams />
-      <div className="wrap relative flex min-h-[232px] flex-wrap content-start items-start justify-between gap-x-10 gap-y-4 pt-9 pb-20">
+      {/* the Overview keeps the tall band; every other page gets a slim one, so its content starts higher */}
+      <div className={clsx("wrap relative flex flex-wrap content-start items-start justify-between gap-x-10 gap-y-4",
+        large ? "min-h-[208px] pt-10 pb-12" : "min-h-[140px] pt-8 pb-10")}>
         <div className="min-w-0 lg:flex-1">
-          <h1 className="text-[30px] leading-[1.12] tracking-[-0.02em] sm:text-[38px]">{title}</h1>
+          <h1 className={clsx("leading-[1.12] tracking-[-0.02em]", large ? "text-[30px] sm:text-[38px]" : "text-[28px] sm:text-[32px]")}>{title}</h1>
           {children && <p className="mt-2 max-w-[88ch] text-[16px] text-pretty text-ink-2">{children}</p>}
         </div>
         {action && <div className="max-w-full lg:pt-0.5">{action}</div>}
@@ -73,6 +73,7 @@ export function PageHead({ title, children, action }: { title: string; children?
   );
 }
 
+/** Calm streams of traffic and one that does not belong: the picture behind every title. */
 /** Calm streams of traffic and one that does not belong: the picture behind every title. */
 function Streams() {
   return (
@@ -88,7 +89,7 @@ function Streams() {
 
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="rounded-xl bg-sunk px-6 py-10">
+    <div className="py-8">
       <p className="font-display text-[18px] font-medium">{title}</p>
       {children && <p className="mt-1 max-w-[60ch] text-ink-2">{children}</p>}
       {action && <div className="mt-4">{action}</div>}
@@ -132,6 +133,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 export interface BarRow {
   key: string;
   label: ReactNode;
+  tag?: ReactNode;            // a quiet word after the label, e.g. "port scan" beside an attacker's address
   value: number;
   text: string;
   attack?: boolean;
@@ -142,26 +144,27 @@ export interface BarRow {
 export function Bars({ rows, max, labelWidth = "40%" }: { rows: BarRow[]; max?: number; labelWidth?: string }) {
   const top = max ?? Math.max(...rows.map((r) => r.value), 1e-9);
   return (
-    <ul className="space-y-1">
+    <ul className="divide-y divide-line">
       {rows.map((r) => {
         const body = (
           <>
-            <span className="truncate text-left text-[14px]">{r.label}</span>
-            <span className="flex min-w-0 items-center gap-2">
-              <span className={clsx("h-3.5 min-w-[3px] shrink-0 rounded-r-[4px]", r.attack ? "bg-attack" : "bg-traffic")}
-                // the same room is kept for every number, so bar lengths stay exactly proportional
-                style={{ width: `calc((100% - 72px) * ${r.value / top})` }} />
-              <span className="shrink-0 text-[13.5px] text-ink-2 tabular-nums">{r.text}</span>
+            <span className={clsx("truncate text-left text-[14px]", r.attack && "text-attack-text")}>
+              {r.label}{r.tag && <span className="ml-2 text-[12.5px] text-attack-text/80">{r.tag}</span>}
             </span>
+            <span className="h-1.5 min-w-0 rounded-full bg-sunk">
+              <span className={clsx("block h-full min-w-[3px] rounded-full", r.attack ? "bg-attack" : "bg-traffic/75")}
+                style={{ width: `${(r.value / top) * 100}%` }} />
+            </span>
+            <span className={clsx("min-w-[64px] text-right text-[14px] tabular-nums", r.attack ? "text-attack-text" : "text-ink")}>{r.text}</span>
           </>
         );
-        const style = { gridTemplateColumns: `${labelWidth} minmax(0, 1fr)` };
+        const style = { gridTemplateColumns: `${labelWidth} minmax(0, 1fr) auto` };
         return (
           <li key={r.key}>
             {r.onClick ? (
               <button onClick={r.onClick} style={style}
-                className="-mx-2 grid w-[calc(100%+16px)] items-center gap-3 rounded-md px-2 py-1.5 hover:bg-sunk">{body}</button>
-            ) : <div className="grid items-center gap-3 py-1.5" style={style}>{body}</div>}
+                className="-mx-2 grid w-[calc(100%+16px)] items-center gap-4 rounded-md px-2 py-2.5 hover:bg-sunk">{body}</button>
+            ) : <div className="grid items-center gap-4 py-2.5" style={style}>{body}</div>}
           </li>
         );
       })}

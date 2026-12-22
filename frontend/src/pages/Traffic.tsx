@@ -82,7 +82,7 @@ export default function Traffic() {
         </div>
         <ErrorNote message={error} />
         {data && total === 0 ? (
-          <p className="rounded-xl bg-sunk px-6 py-8 text-ink-2">
+          <p className="py-6 text-ink-2">
             {label === "alerts"
               ? "No single conversation was flagged. Alerts from scans and floods come from patterns across many conversations: see the Alerts page."
               : "Nothing matches these filters. Addresses must be complete, such as 192.168.1.10."}

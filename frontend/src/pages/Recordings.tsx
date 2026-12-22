@@ -64,7 +64,7 @@ export default function Recordings() {
           <p className="font-display text-[20px]">{s?.kind === "lab" ? "The attack lab is running." : "Live watching is on."} Stop it first to open a recording.</p>
         ) : (
           <>
-            <span className="chip chip-blue mx-auto mb-4 size-14!"><FileUp /></span>
+            <FileUp className="mx-auto mb-4 size-8 text-ink-3" aria-hidden />
             <p className="font-display text-[26px]">{over ? "Drop it here" : "Drop a capture file here, or choose one"}</p>
             <p className="mt-2 text-ink-2">.pcap or .pcapng, up to 500 MB. It stays on this computer and is deleted after reading.</p>
           </>
