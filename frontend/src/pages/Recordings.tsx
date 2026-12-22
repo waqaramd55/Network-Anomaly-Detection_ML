@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { FileUp, History, Loader2 } from "lucide-react";
+import { FileUp, History, Loader2, Square } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ErrorNote, PageHead, Progress, Section } from "../components/ui";
@@ -18,6 +18,7 @@ export default function Recordings() {
   const [sending, setSending] = useState<File | null>(null);
   const [over, setOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stopping, setStopping] = useState(false);
   const s = status?.session;
   const busy = status?.busy ?? false;
   const history = useAsync(() => api.sessions(), [s?.id, s?.state]);
@@ -61,7 +62,14 @@ export default function Recordings() {
             {reading && <p className="mt-3 text-ink-2">{fmtInt(stats?.packets ?? 0)} packets, {fmtInt(stats?.flows ?? 0)} conversations so far</p>}
           </div>
         ) : busy ? (
-          <p className="font-display text-[20px]">{s?.kind === "lab" ? "The attack lab is running." : "Live watching is on."} Stop it first to open a recording.</p>
+          <div>
+            <p className="font-display text-[20px]">{s?.kind === "lab" ? "The attack lab is running." : "Live watching is on."} Only one analysis runs at a time.</p>
+            <button type="button" className="btn btn-main mt-4" disabled={stopping}
+              onClick={(e) => { e.preventDefault(); setStopping(true); api.stop().catch((x: Error) => setError(x.message)).finally(() => setStopping(false)); }}>
+              {stopping ? <Loader2 className="size-4 animate-spin" /> : <Square className="size-3 fill-current" />}
+              Stop {s?.kind === "lab" ? "the lab" : "watching"} and open a recording
+            </button>
+          </div>
         ) : (
           <>
             <FileUp className="mx-auto mb-4 size-8 text-ink-3" aria-hidden />
