@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import FlowMap, { MapKey } from "../components/FlowMap";
 import { useStart } from "../components/Layout";
+import Timeline from "../components/Timeline";
 import TrafficChart from "../components/TrafficChart";
 import { Bars, bySeverity, ErrorNote, PageHead, Section, SeverityMark, Skeleton } from "../components/ui";
 import { api } from "../lib/api";
@@ -72,9 +73,13 @@ function Result({ session, stats, busy, alerts }: {
           action={<MapKey />}>
           {graph?.links.length
             ? <FlowMap links={graph.links} live={busy} onPick={(ip) => navigate(`/traffic?ip=${encodeURIComponent(ip)}`)} />
-            : <p className="grid h-[300px] place-items-center text-ink-2">{busy ? "The map appears when the first conversations end." : "Nothing to map."}</p>}
             : graph === null ? <Skeleton className="h-[300px] w-full" />
+            : <p className="grid h-[300px] place-items-center text-ink-2">{busy ? "The map appears when the first conversations end." : "Nothing to map."}</p>}
         </Section>
+        {alerts.length > 0 && stats?.first_ts != null && (
+          <Timeline alerts={alerts} live={busy} start={stats.first_ts}
+            end={Math.max(stats.last_ts ?? stats.first_ts, ...alerts.map((a) => a.time))} />
+        )}
 
       {stats && stats.flows > 0 && (
         <>
@@ -105,11 +110,6 @@ function Result({ session, stats, busy, alerts }: {
       </div>
     </>
   );
-}
-
-export function serviceName(s: string): string {
-  const [proto, port] = s.split("/");
-  return SERVICES[Number(port)] ? `${SERVICES[Number(port)]} (${port})` : `${proto} ${port}`;
 }
 
 /** One headline number that glides to each new value. */
@@ -232,6 +232,11 @@ function Loading() {
       </div>
     </>
   );
+}
+
+export function serviceName(s: string): string {
+  const [proto, port] = s.split("/");
+  return SERVICES[Number(port)] ? `${SERVICES[Number(port)]} (${port})` : `${proto} ${port}`;
 }
 
 function Welcome() {
