@@ -1,7 +1,8 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/space-grotesk";
-@import "@fontsource-variable/jetbrains-mono";
+/* IBM Plex: drawn for engineering tools, with clear digits and a matching monospace for addresses */
+@import "@fontsource-variable/ibm-plex-sans";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 
 /* One colour meaning on every page: blue = traffic, orange = unusual, pink = attack.
    The three were checked for colour-blind safety on white and on the sky band. */
@@ -30,9 +31,9 @@
 }
 
 @theme inline {
-  --font-sans: "Inter Variable", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Space Grotesk Variable", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono Variable", "Cascadia Mono", Consolas, monospace;
+  --font-sans: "IBM Plex Sans Variable", "Segoe UI", system-ui, sans-serif;
+  --font-display: "IBM Plex Sans Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
   --color-bg: var(--bg);
   --color-raised: var(--raised);
   --color-sunk: var(--sunk);
