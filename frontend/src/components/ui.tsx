@@ -74,17 +74,57 @@ export function PageHead({ title, children, action, large }: { title: string; ch
 }
 
 /** Calm streams of traffic and one that does not belong: the picture behind every title. */
-/** Calm streams of traffic and one that does not belong: the picture behind every title. */
+const STREAMS = [
+  // start y, width, colour, opacity, light pulse (dash length), seconds per pulse cycle, seconds per sway
+  [-30, 22, "var(--traffic)", 0.2, 90, 9, 13],
+  [28, 9, "var(--aqua)", 0.3, 50, 6.5, 11],
+  [74, 30, "var(--traffic)", 0.13, 140, 12, 17],
+  [128, 12, "var(--aqua)", 0.24, 60, 7.5, 12],
+  [176, 24, "var(--stream-light)", 0.55, 110, 10, 15],
+  [250, 16, "var(--traffic)", 0.16, 70, 8, 14],
+] as const;
+
+/** A stream that sways slowly between two shapes, forever. */
+function swaying(from: string, to: string, seconds: number, still: boolean) {
+  return still ? null : (
+    <animate attributeName="d" values={`${from};${to};${from}`} dur={`${seconds}s`} repeatCount="indefinite"
+      calcMode="spline" keyTimes="0;0.5;1" keySplines="0.45 0 0.55 1;0.45 0 0.55 1" />
+  );
+}
+
+/** Calm streams of traffic and one that does not belong: the picture behind every title. The streams
+ *  sway and carry pulses of light, like packets flowing; the pink one carries dots, like the attacks
+ *  on the network map. All of it stops for people who turn motion off in their system settings. */
 function Streams() {
+  const still = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const attackA = "M0 290C380 290 470 70 900 70", attackB = "M0 300C400 286 450 84 900 62";
   return (
     <svg viewBox="0 0 900 232" preserveAspectRatio="xMaxYMid slice" fill="none" aria-hidden
       className="absolute inset-y-0 right-0 h-full w-full opacity-40 [mask-image:linear-gradient(to_right,transparent_15%,black_80%)] md:w-[68%] md:opacity-100">
-      {([[-30, 22, "#2563eb", 0.2], [28, 9, "#0d8f93", 0.3], [74, 30, "#2563eb", 0.13], [128, 12, "#0d8f93", 0.24], [176, 24, "#ffffff", 0.55], [250, 16, "#2563eb", 0.16]] as const).map(([y, w, c, o], i) => (
-        <path key={y} d={`M0 ${y}C380 ${y} 460 ${96 + i * 20} 900 ${96 + i * 20}`} stroke={c} strokeWidth={w} opacity={o} />
-      ))}
-      <path d="M0 290C380 290 470 70 900 70" stroke="var(--attack)" strokeWidth="9" opacity="0.5" />
+      {STREAMS.map(([y, w, c, o, dash, pulse, sway], i) => {
+        const end = 96 + i * 20;
+        const a = `M0 ${y}C380 ${y} 460 ${end} 900 ${end}`;
+        const b = `M0 ${y + 10}C350 ${y - 8} 500 ${end + 12} 900 ${end - 4}`;   // the same stream, bent a little
+        return (
+          <g key={y}>
+            <path d={a} stroke={c} strokeWidth={w} opacity={o}>{swaying(a, b, sway, still)}</path>
+            {/* a soft pulse of light running along the stream; dash + gap is always 400, so the loop is seamless */}
+            <path className="stream" d={a} stroke="var(--stream-light)" strokeWidth={w * 0.55} strokeLinecap="round"
+              strokeDasharray={`${dash} ${400 - dash}`} style={{ animationDuration: `${pulse}s`, animationDelay: `${-i * 1.7}s` }}>
+              {swaying(a, b, sway, still)}
+            </path>
+          </g>
+        );
+      })}
+      <path d={attackA} stroke="var(--attack)" strokeWidth="9" opacity="0.5">{swaying(attackA, attackB, 10, still)}</path>
+      <path className="travel" d={attackA} stroke="#fff" strokeWidth="2.5" strokeLinecap="round" opacity="0.85">{swaying(attackA, attackB, 10, still)}</path>
     </svg>
   );
+}
+
+/** A grey block with a light sweeping across it, shown while data loads. */
+export function Skeleton({ className }: { className?: string }) {
+  return <div className={clsx("skeleton", className)} aria-hidden />;
 }
 
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {

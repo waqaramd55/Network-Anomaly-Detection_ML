@@ -59,3 +59,28 @@ export function toCsv(rows: Record<string, unknown>[]): string {
   const cols = Object.keys(rows[0]);
   return [cols.join(","), ...rows.map((r) => cols.map((c) => cell(r[c])).join(","))].join("\r\n");
 }
+
+/** A number that glides to its new value instead of jumping (skipped for people who turn motion off). */
+export function useCountUp(target: number, ms = 700): number {
+  const [shown, setShown] = useState(target);
+  const current = useRef(target);           // where the number is right now, even mid-glide
+  useEffect(() => {
+    const a = current.current;
+    if (a === target || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      current.current = target;
+      setShown(target);
+      return;
+    }
+    const start = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - start) / ms);
+      current.current = a + (target - a) * (1 - (1 - k) ** 3);   // ease-out: fast start, gentle landing
+      setShown(current.current);
+      if (k < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [target, ms]);
+  return shown;
+}

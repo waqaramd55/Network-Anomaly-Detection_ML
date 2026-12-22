@@ -179,6 +179,25 @@
 .blink { animation: blink 1.6s ease-in-out infinite; }
 @keyframes drawer { from { transform: translateX(32px); } }
 .drawer { animation: drawer 0.2s ease-out; }
+/* loading placeholder: a soft light sweeping across a grey block */
+.skeleton { position: relative; overflow: hidden; border-radius: 12px; background: var(--sunk); }
+.skeleton::after {
+  content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, var(--shimmer), transparent);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer { to { transform: translateX(100%); } }
+/* a new alert slides in and glows once */
+@keyframes arrive {
+  0% { transform: translateY(-6px); opacity: 0; box-shadow: 0 0 0 0 color-mix(in oklab, var(--attack) 55%, transparent); }
+  40% { transform: none; opacity: 1; }
+  100% { box-shadow: 0 0 0 12px transparent; }
+}
+.arrive { animation: arrive 0.9s ease-out; border-radius: 12px; }
+/* pulses of light along the title streams (each stream sets its own speed) */
+@keyframes stream { to { stroke-dashoffset: -400; } }
+.stream { animation: stream 9s linear infinite; opacity: var(--pulse); }
 @media (prefers-reduced-motion: reduce) {
-  .travel, .blink, .drawer { animation: none; }
+  .travel, .blink, .drawer, .skeleton::after, .arrive { animation: none; }
+  .stream { animation: none; opacity: 0; }
 }
