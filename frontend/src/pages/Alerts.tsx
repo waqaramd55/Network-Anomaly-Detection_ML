@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Opinions, reasonKind, Reasons } from "../components/Explain";
 import FlowDrawer from "../components/FlowDrawer";
+import Pipeline from "../components/Pipeline";
 import { useStart } from "../components/Layout";
-import { bySeverity, Empty, ErrorNote, Facts, PageHead, Section, SeverityMark } from "../components/ui";
+import { bySeverity, Empty, ErrorNote, Facts, PageHead, Section, SeverityMark, Skeleton } from "../components/ui";
 import { api } from "../lib/api";
 import { endpoint, fmtInt, fmtPct, fmtTime, SERVICES } from "../lib/format";
 import { download, toCsv, useAsync, useDebounced } from "../lib/hooks";
@@ -82,7 +83,7 @@ export default function Alerts() {
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">
           <ul className="panel max-h-[42vh] overflow-y-auto p-2! lg:sticky lg:top-[88px] lg:max-h-[calc(100vh-112px)]" aria-label="Alerts">
             {items.map((a) => (
-              <li key={a.id} className="border-b border-line last:border-b-0">
+              <li key={a.id} className={clsx("border-b border-line last:border-b-0", Date.now() / 1000 - a.time < 20 && a.status === "new" && "arrive")}>
                 <button onClick={() => set({ id: String(a.id) })} aria-current={a.id === shown}
                   className={clsx("block w-full rounded-xl px-4 py-3.5 text-left", a.id === shown ? "bg-sky" : "hover:bg-sunk/60")}>
                   <span className="flex items-center justify-between gap-3">
@@ -112,7 +113,12 @@ function AlertDetail({ id, onChanged }: { id: number; onChanged: () => void }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [flow, setFlow] = useState<number | null>(null);
   if (error) return <ErrorNote message={error} />;
-  if (!a) return <div className="min-h-[50vh]" />;
+  if (!a) return (
+    <div className="space-y-6" aria-busy="true" aria-label="Loading the alert">
+      <div className="panel space-y-3"><Skeleton className="h-4 w-24" /><Skeleton className="h-9 w-64" /><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-4/5" /></div>
+      <div className="panel"><Skeleton className="h-40 w-full" /></div>
+    </div>
+  );
   const info = ATTACKS[a.label];
   const ip = a.src_ip ?? a.dst_ip;
 
@@ -152,6 +158,8 @@ function AlertDetail({ id, onChanged }: { id: number; onChanged: () => void }) {
         ...(info?.mitre ? [["MITRE ATT&CK", `${info.mitre.id}, ${info.mitre.name}`] as [string, string]] : []),
         ]} /></div>
       </header>
+
+      <Pipeline alert={a} />
 
       <Section title={a.detector === "correlator" ? "The evidence" : "Why it was flagged"} icon={<SearchCheck />} tone="pink">
         <Reasons reasons={a.reasons} kind={reasonKind(a.detector)} label={a.label} />
