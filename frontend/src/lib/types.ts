@@ -61,6 +61,8 @@ export interface Stats {
   timeline: { bucket_s: number; points: TimelinePoint[] };
   sources: { ip: string; bytes: number }[];
   ports: { service: string; flows: number }[];
+  port_count?: number;          // distinct destination ports seen
+  one_off_ports?: number;       // ports with only 1-2 conversations: the trace a scan leaves
   protocols: Record<string, number>;
   severities: Record<Exclude<Severity, "none">, number>;
 }

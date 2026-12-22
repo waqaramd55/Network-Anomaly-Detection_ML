@@ -1,16 +1,16 @@
-import { ArrowRight, ArrowUpRight, Brain, Database, Gauge, Layers, Loader2, Monitor, Network, Package, Radar, Server, ShieldAlert } from "lucide-react";
-import { useState } from "react";
+import { ArrowRight, Layers, Loader2, Network, Radar, ShieldAlert } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import FlowMap, { MapKey } from "../components/FlowMap";
 import { useStart } from "../components/Layout";
 import TrafficChart from "../components/TrafficChart";
-import { Bars, bySeverity, Chip, ErrorNote, PageHead, Section, SeverityMark } from "../components/ui";
+import { Bars, bySeverity, ErrorNote, PageHead, Section, SeverityMark, Skeleton } from "../components/ui";
 import { api } from "../lib/api";
 import { endpoint, fmtBits, fmtBytes, fmtCompact, fmtDuration, fmtInt, fmtTime, SERVICES } from "../lib/format";
-import { useAsync, useDebounced } from "../lib/hooks";
+import { useAsync, useCountUp, useDebounced } from "../lib/hooks";
 import { attackName } from "../lib/knowledge";
 import { useLive } from "../lib/live";
-import type { Session, Stats } from "../lib/types";
+import type { Alert, Session, Stats } from "../lib/types";
 
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 // Sentence case that leaves DoS, DDoS and SYN as they are written.
@@ -34,7 +34,7 @@ function headline(session: Session, stats: Stats | null, busy: boolean): string 
 export default function Overview() {
   const { status, stats, alerts } = useLive();
   const session = status?.session ?? null;
-  if (!status) return <PageHead title="Overview" />;
+  if (!status) return <Loading />;
   if (!session) return <Welcome />;
   return <Result session={session} stats={stats} busy={status.busy} alerts={alerts} />;
 }
@@ -51,7 +51,7 @@ function Result({ session, stats, busy, alerts }: {
 
   return (
     <>
-      <PageHead title={headline(session, stats, busy)}
+      <PageHead large title={headline(session, stats, busy)}
         action={alerts.length > 0 && <Link to="/alerts" className="btn btn-main">Review {alerts.length === 1 ? "the alert" : "the alerts"}<ArrowRight className="size-4" /></Link>}>
         {session.error ?? (
           <>
@@ -62,27 +62,18 @@ function Result({ session, stats, busy, alerts }: {
         )}
       </PageHead>
       <div className="page">
-        <dl className="panel grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
-          {([
-            ["Packets", fmtCompact(stats?.packets ?? 0), <Package />, "blue"],
-            ["Data", fmtBytes(stats?.ip_bytes ?? 0), <Database />, "aqua"],
-            ["Average speed", fmtBits(stats?.bits_per_s ?? 0), <Gauge />, "indigo"],
-            ["Hosts seen", fmtCompact(graph?.hosts ?? 0), <Monitor />, "amber"],
-          ] as const).map(([k, v, icon, tone]) => (
-            <div key={k} className="flex items-center gap-3.5">
-              <span className="max-sm:hidden"><Chip icon={icon} tone={tone} /></span>
-              <div className="flex min-w-0 flex-col-reverse">
-                <dt className="text-[14px] text-ink-2">{k}</dt>
-                <dd className="font-display text-[22px] leading-tight font-medium whitespace-nowrap tabular-nums sm:text-[26px]">{v}</dd>
-              </div>
-            </div>
-          ))}
+        <dl className="panel grid grid-cols-2 gap-y-5 py-5! lg:grid-cols-4 lg:divide-x lg:divide-line">
+          <Stat label="Packets" value={stats?.packets ?? 0} show={fmtCompact} />
+          <Stat label="Data" value={stats?.ip_bytes ?? 0} show={fmtBytes} />
+          <Stat label="Average speed" value={stats?.bits_per_s ?? 0} show={fmtBits} />
+          <Stat label="Hosts seen" value={graph?.hosts ?? 0} show={fmtCompact} />
         </dl>
         <Section title="Who is talking to whom" icon={<Network />} note="Each band is a group of conversations. Wider means more data. Select a host to see its traffic."
           action={<MapKey />}>
           {graph?.links.length
             ? <FlowMap links={graph.links} live={busy} onPick={(ip) => navigate(`/traffic?ip=${encodeURIComponent(ip)}`)} />
             : <p className="grid h-[300px] place-items-center text-ink-2">{busy ? "The map appears when the first conversations end." : "Nothing to map."}</p>}
+            : graph === null ? <Skeleton className="h-[300px] w-full" />
         </Section>
 
       {stats && stats.flows > 0 && (
@@ -108,28 +99,7 @@ function Result({ session, stats, busy, alerts }: {
               )}
             </Section>
           </div>
-          <div className="grid gap-6 lg:grid-cols-3">
-            <Section title="What the models decided" icon={<Brain />} tone="indigo">
-              <Bars labelWidth="44%" rows={Object.entries(stats.flow_labels).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({
-                key: k, label: attackName(k), value: n, text: fmtInt(n), attack: !["Benign", "Unscored"].includes(k),
-              }))} />
-              {stats.flow_labels.Unscored > 0 && (
-                <p className="mt-3 text-[14px] text-ink-2">Not scored: single packets with no duration. The cross-flow rules check those.</p>
-              )}
-            </Section>
-            <Section title="Busiest senders" icon={<ArrowUpRight />}>
-              <Bars labelWidth="48%" rows={stats.sources.slice(0, 6).map((s) => ({
-                key: s.ip, label: <span className="ip">{s.ip}</span>, value: s.bytes, text: fmtBytes(s.bytes),
-                onClick: () => navigate(`/traffic?ip=${encodeURIComponent(s.ip)}`),
-              }))} />
-            </Section>
-            <Section title="Services used" icon={<Server />} tone="aqua">
-              <Bars labelWidth="44%" rows={stats.ports.slice(0, 6).map((p) => ({
-                key: p.service, label: serviceName(p.service), value: p.flows, text: `${fmtInt(p.flows)}`,
-              }))} />
-              <p className="mt-3 text-[14px] text-ink-2">Number of conversations per destination port.</p>
-            </Section>
-          </div>
+          <Breakdown stats={stats} alerts={alerts} onPick={(ip) => navigate(`/traffic?ip=${encodeURIComponent(ip)}`)} />
         </>
       )}
       </div>
@@ -140,6 +110,128 @@ function Result({ session, stats, busy, alerts }: {
 export function serviceName(s: string): string {
   const [proto, port] = s.split("/");
   return SERVICES[Number(port)] ? `${SERVICES[Number(port)]} (${port})` : `${proto} ${port}`;
+}
+
+/** One headline number that glides to each new value. */
+function Stat({ label, value, show }: { label: string; value: number; show: (n: number) => string }) {
+  const shown = useCountUp(value);
+  return (
+    <div className="min-w-0 lg:px-6 lg:first:pl-0">
+      <dt className="text-[13.5px] text-ink-2">{label}</dt>
+      <dd className="mt-0.5 text-[26px] leading-tight font-semibold whitespace-nowrap tabular-nums">{show(shown)}</dd>
+    </div>
+  );
+}
+
+const plural = (n: number, one: string, many: string) => `${fmtInt(n)} ${n === 1 ? one : many}`;
+
+/** The session in three columns: what was found, who sent most, which services were used.
+ *  One panel with hairlines between the columns, so short lists leave no empty boxes. */
+function Breakdown({ stats, alerts, onPick }: { stats: Stats; alerts: Alert[]; onPick: (ip: string) => void }) {
+  // attackers: sources named in this session's alerts, with the attack they are blamed for
+  const blamed = new Map<string, string>();
+  for (const a of alerts) if (a.src_ip && !blamed.has(a.src_ip)) blamed.set(a.src_ip, attackName(a.label).toLowerCase());
+  const top = stats.sources.slice(0, 5);
+  const extra = stats.sources.slice(5).filter((x) => blamed.has(x.ip)).slice(0, 2);   // an attacker below the top 5 still gets a row
+
+  return (
+    <section className="panel">
+      <h2 className="mb-5">Breakdown of this session</h2>
+      <div className="grid gap-x-8 gap-y-8 lg:grid-cols-3 lg:gap-x-0 lg:divide-x lg:divide-line">
+        <Column title="What the detectors found"><Findings stats={stats} alerts={alerts} /></Column>
+        <Column title="Busiest senders">
+          <Bars labelWidth="minmax(0,46%)" max={top[0]?.bytes} rows={[...top, ...extra].map((x) => ({
+            key: x.ip, label: <span className="ip">{x.ip}</span>, tag: blamed.get(x.ip), attack: blamed.has(x.ip),
+            value: x.bytes, text: fmtBytes(x.bytes), onClick: () => onPick(x.ip),
+          }))} />
+        </Column>
+        <Column title="Services"><Services stats={stats} /></Column>
+      </div>
+    </section>
+  );
+}
+
+function Column({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0 lg:px-7 lg:first:pl-0 lg:last:pr-0">
+      <h3 className="mb-2 text-[14px] font-medium text-ink-2">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+/** Attacks first, in one sentence, then one bar for how all conversations were judged. Scans and
+ *  floods only show up in the rules' counts, so both detectors are reported together here. */
+function Findings({ stats, alerts }: { stats: Stats; alerts: Alert[] }) {
+  const byRules = alerts.filter((a) => a.detector === "correlator")
+    .reduce<Record<string, number>>((m, a) => ({ ...m, [a.label]: (m[a.label] ?? 0) + 1 }), {});
+  const flagged = Object.entries(stats.flow_labels).filter(([k]) => !["Benign", "Unscored"].includes(k)).sort((a, b) => b[1] - a[1]);
+  const normal = stats.flow_labels.Benign ?? 0, unscored = stats.flow_labels.Unscored ?? 0;
+  const flaggedN = flagged.reduce((t, [, n]) => t + n, 0);
+  const total = Math.max(1, normal + unscored + flaggedN);
+  const found = [
+    ...Object.entries(byRules).map(([k, n]) => ({ k, name: attackName(k), how: `rules, ${plural(n, "alert", "alerts")}` })),
+    ...flagged.map(([k, n]) => ({ k, name: attackName(k), how: `models, ${plural(n, "conversation", "conversations")}` })),
+  ];
+  return (
+    <div>
+      {found.length ? (
+        <ul className="divide-y divide-line">
+          {found.map((f) => (
+            <li key={`${f.k}-${f.how}`} className="flex items-baseline justify-between gap-4 py-2.5 text-[14px]">
+              <span className="font-medium text-attack-text">{f.name}</span>
+              <span className="text-right text-ink-2">{f.how}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="py-2.5 text-[14px] text-ink-2">Nothing suspicious.</p>}
+
+      <div className="mt-4 flex h-1.5 overflow-hidden rounded-full bg-sunk" role="img"
+        aria-label={`${fmtInt(normal)} normal, ${fmtInt(unscored)} too short to score, ${fmtInt(flaggedN)} flagged by the models`}>
+        <span className="bg-traffic/75" style={{ width: `${(normal / total) * 100}%` }} />
+        <span className="bg-line-strong" style={{ width: `${(unscored / total) * 100}%` }} />
+        <span className="bg-attack" style={{ width: `${(flaggedN / total) * 100}%` }} />
+      </div>
+      <p className="mt-2 text-[13px] leading-relaxed text-ink-2">
+        Of {fmtInt(total)} conversations the models judged <span className="text-ink">{fmtInt(normal)} normal</span>
+        {flaggedN > 0 && <>, <span className="text-attack-text">{fmtInt(flaggedN)} suspicious</span></>}
+        {unscored > 0 && <>; {fmtInt(unscored)} were single packets, too short to score, so only the rules saw them</>}.
+      </p>
+    </div>
+  );
+}
+
+/** Ports in use. A scan touches dozens of ports once each; those become one closing line instead
+ *  of crowding out the real services. */
+function Services({ stats }: { stats: Stats }) {
+  const oneOff = stats.one_off_ports ?? 0;
+  const probing = oneOff >= 5;
+  const rows = (probing ? stats.ports.filter((p) => p.flows > 2) : stats.ports).slice(0, 5);
+  return (
+    <>
+      {rows.length > 0 && <Bars labelWidth="minmax(0,46%)" rows={rows.map((p) => ({
+        key: p.service, label: serviceName(p.service), value: p.flows, text: fmtInt(p.flows),
+      }))} />}
+      {probing
+        ? <p className="border-t border-line py-2.5 text-[14px] text-attack-text">{fmtInt(oneOff)} other ports, 1–2 conversations each: the pattern a port scan leaves</p>
+        : <p className="mt-2 text-[13px] text-ink-2">Conversations per destination port.</p>}
+    </>
+  );
+}
+
+/** While the first answer from the server is on its way: the page's shape, shimmering. */
+function Loading() {
+  return (
+    <>
+      <PageHead large title="Overview" />
+      <div className="page" aria-busy="true" aria-label="Loading">
+        <div className="panel grid grid-cols-2 gap-6 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => <div key={i} className="space-y-2"><Skeleton className="h-3.5 w-16" /><Skeleton className="h-7 w-24" /></div>)}
+        </div>
+        <div className="panel space-y-4"><Skeleton className="h-6 w-56" /><Skeleton className="h-[300px] w-full" /></div>
+      </div>
+    </>
+  );
 }
 
 function Welcome() {
@@ -153,7 +245,7 @@ function Welcome() {
   };
   return (
     <>
-      <PageHead title="See the attack inside the traffic">
+      <PageHead large title="See the attack inside the traffic">
         FlowSentinel groups packets into conversations, scores each one with two machine-learning models, and shows you why it raised an alert.
       </PageHead>
       <div className="page">

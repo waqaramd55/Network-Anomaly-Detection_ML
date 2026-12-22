@@ -199,6 +199,9 @@ class SessionData:
         with self.lock:
             return {"sources": [{"ip": ip, "bytes": b} for ip, b in self.src_bytes.most_common(n)],
                     "ports": [{"service": s, "flows": c} for s, c in self.dst_ports.most_common(n)],
+                    "port_count": len(self.dst_ports),
+                    # a port scan leaves many ports with one or two conversations each
+                    "one_off_ports": sum(1 for c in self.dst_ports.values() if c <= 2),
                     "protocols": dict(self.protocols),
                     "severities": {s: self.severities.get(s, 0) for s in SEVERITIES[1:]}}
 
