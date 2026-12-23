@@ -32,7 +32,8 @@ flows, and uses a hybrid machine-learning model to classify traffic as **normal*
 - IP / TCP / UDP headers, TCP flags, three-way handshake and connection teardown
 - Flows identified by the 5-tuple (src IP, dst IP, src port, dst port, protocol), NetFlow-style
 - Traffic statistics: throughput, packet rates, inter-arrival times
-- Attacks: port scanning, SYN flood, DoS/DDoS, brute force, web attacks
+- Attacks: port scanning, SYN flood, DoS/DDoS, brute force, web attacks, botnet login (Telnet)
+- Deception: a honeypot of fake services that only an attacker would touch
 - IDS vs IPS, client-server communication over HTTP and WebSockets
 
 ## Project structure
@@ -82,9 +83,10 @@ installed with "Restrict access to Administrators only"; the dashboard says so i
 
 #### Attack lab
 
-The **Attack lab** page launches real attacks (port scan, password guessing, web flood, slow connections)
-against a small victim server while four ordinary users browse it, and reports whether each attack was
-detected, how fast and by which detector. Everything runs on the loopback network (127.0.0.0/8) inside
+The **Attack lab** page launches real attacks (port scan, password guessing, web flood, slow connections,
+and a Telnet botnet login with the factory-default passwords Mirai used) against a small victim server
+while four ordinary users browse it, and reports whether each attack was detected, how fast and by which
+detector. Everything runs on the loopback network (127.0.0.0/8) inside
 this computer; the target address is fixed in `backend/attack_lab.py`.
 
 What it showed: the per-flow models, which score 99.35% detection on the CIC-IDS2017 test set, called
@@ -92,6 +94,14 @@ almost all of this traffic normal (all password-guessing and slow connections, a
 A single login or page request *is* normal; the repetition is not. Cross-flow rules in
 `engine/correlator.py` now count that repetition. Their limits were chosen by hand, partly after watching
 these attacks, so the lab demonstrates the system and is not a measurement of its accuracy.
+
+**Honeypot.** The victim also runs fake SSH (port 22) and Telnet (port 23) services that nothing links to
+and the ordinary users never use, so anyone who connects is an attacker exploring the network. The alert
+is raised the moment they connect, with no model and no threshold, and the trap keeps what they typed:
+the SSH client's version line, every username and password tried on Telnet. Only data sent to the lab's
+own fake server is kept; the packet capture still reads headers only. In the lab the botnet login is caught
+by the trap alone: three connections with four logins each look normal to the models and stay below the
+rules' limits. The trap is lab-only; opening fake services on a real network interface is not done.
 
 It also exposed a shortcut in the training data. About 1 in 300 ordinary page visits was called DoS or
 DDoS, always when the page happened to be about 11,600 bytes. In CIC-IDS2017, 83% of DoS flows and 64% of
