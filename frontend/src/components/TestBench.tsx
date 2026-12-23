@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { Brain, Dices, RotateCcw, SearchCheck, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { fmtPct } from "../lib/format";
 import { useAsync, useDebounced } from "../lib/hooks";
@@ -58,7 +59,16 @@ export default function TestBench() {
     return () => { stale = true; };
   }, [changes, draw]);
 
-  if (classes.error) return <div className="panel"><Empty title="The test flows are not on this computer">{classes.error}</Empty></div>;
+  if (classes.error) return (
+    <div className="panel">
+      <Empty title="This tab needs the CIC-IDS2017 dataset, which is not on this computer"
+        action={<Link className="btn btn-line" to="/model?tab=results">See the model’s results instead</Link>}>
+        “Try it” draws real recorded attacks from the dataset’s test set. The dataset is too big to keep on GitHub, so it is
+        downloaded separately (README, “Dataset”) and prepared by notebook 02. The trained models are already here: the other
+        tabs, the attack lab and the demo recording all work without it.
+      </Empty>
+    </div>
+  );
   if (!classes.data) return <div className="panel min-h-[400px]" />;
 
   const v = what ?? draw?.verdict;

@@ -64,7 +64,7 @@ export default function Lab() {
             action={!on && <button className="btn btn-main" disabled={pending !== null || status?.busy || !!problem} onClick={() => act("start", api.startLab)}>
                   {pending === "start" ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}{runs.length ? "Start a new lab" : "Start the lab"}
                 </button>}>
-            Launch a real attack and watch whether it is caught. All of it happens inside this computer, on addresses that start with 127. Nothing reaches the network.
+            Launch a real attack and watch whether it is caught, by the models, the rules or the honeypot further down. All of it happens inside this computer, on addresses that start with 127. Nothing reaches the network.
           </PageHead>
       <div className="page">
         <Section title={graph?.links.length ? "Who is talking to whom" : "Who takes part"} icon={<Network />} action={!!graph?.links.length && <MapKey />}>
