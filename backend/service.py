@@ -43,6 +43,7 @@ MAX_FLOWS = 5000                 # most recent flows kept in memory for the flow
 MAX_EDGES = 20_000              # host pairs remembered for the network map
 MAX_TIMELINE_KEYS = 86_400       # one bucket per second of traffic: at most one day
 ANOMALY = "Unknown anomaly"
+TRAP = "Honeypot"               # says THAT someone attacked; another label usually says what they did
 QUEUE_SIZE = 2000                # per WebSocket client
 SEVERITIES = ("none", "low", "medium", "high", "critical")
 
@@ -140,9 +141,9 @@ class SessionData:
         """Who talks to whom, reduced to something readable: the busiest hosts by name, attackers
         always, everything else folded into groups ("600 one-packet sources")."""
         with self.lock:
-            # a known attack names the link; "Unknown anomaly" only if there is nothing more specific
+            # a known attack names the link; the honeypot or "Unknown anomaly" only if there is nothing more specific
             edges = [(s, d, e["flows"], e["bytes"], e["payload"],
-                      max(e["attacks"], key=lambda a: (a != ANOMALY, e["attacks"][a]), default=None))
+                      max(e["attacks"], key=lambda a: ({ANOMALY: 0, TRAP: 1}.get(a, 2), e["attacks"][a]), default=None))
                      for (s, d), e in self.edges.items()]
             flooded = set(self.flooded)
         weight_s, weight_d = Counter(), Counter()
@@ -166,7 +167,7 @@ class SessionData:
             link["dsts"].add(d)
             if flood:
                 link["attack"] = "SYN flood"
-            elif attack and link["attack"] in (None, ANOMALY):
+            elif attack and link["attack"] in (None, ANOMALY, TRAP):
                 link["attack"] = attack
         return {"links": [{"source": ":".join(s), "target": ":".join(d), "source_kind": s[0], "target_kind": d[0],
                            "source_ip": s[1] if s[0] == "host" else None, "target_ip": d[1] if d[0] == "host" else None,
@@ -354,7 +355,7 @@ class Engine:
             raise EngineError("the loopback network cannot be captured: reinstall Npcap with loopback support", 503)
         with self._lock:
             self._begin("lab", "Attack lab", 10.0)
-            self.lab = attack_lab.AttackLab()
+            self.lab = attack_lab.AttackLab(on_trap=self._on_trap)
             return self._start_capture(iface, attack_lab.BPF, self.lab)
 
     def launch_attack(self, name: str) -> dict:
@@ -488,6 +489,13 @@ class Engine:
         if self.lab is not None and self.session["kind"] == "lab":
             self.lab.observe(alert)
         self.publish({"type": "alert", "data": alert})
+
+    def _on_trap(self, touch: dict) -> None:
+        """Someone connected to the lab's honeypot (its own thread): an alert at once, no model involved."""
+        with self._lock:
+            pipeline = self.pipeline if self.running and self.session["kind"] == "lab" else None
+        if pipeline is not None:
+            pipeline.report(attack_lab.trap_alert(touch))
 
     # ------------------------------------------------------------------ WebSocket fan-out
     def attach_loop(self, loop: asyncio.AbstractEventLoop) -> None:

@@ -69,6 +69,11 @@ class Pipeline:
             self.table.flush()
             self._score()
 
+    def report(self, alert: dict) -> None:
+        """An alert from outside the flow engine (the lab's honeypot), counted like all the others."""
+        with self._lock:
+            self._emit_alert(alert)
+
     def snapshot(self) -> dict:
         """Consistent copy of the counters, safe to call from another thread (e.g. the web server)."""
         with self._lock:

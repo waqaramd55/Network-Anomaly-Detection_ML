@@ -1,4 +1,5 @@
 """The attack lab: safety limits, book-keeping, and real attacks captured on loopback."""
+import threading
 import time
 
 import pytest
@@ -64,3 +65,27 @@ def test_real_attacks_are_detected(client):  # noqa: F811
     assert s["visits"] > 0 and s["false_alarms"] <= 2
     assert client.post("/api/session/lab").status_code == 200                           # the ports are free again
     client.post("/api/session/stop")
+
+
+def test_honeypot_keeps_what_the_attacker_typed_and_alerts_once():
+    touched = []
+    trap = attack_lab.Honeypot(touched.append)
+    trap.start()
+    try:
+        if trap.ports != [22, 23]:
+            pytest.skip("port 22 or 23 is taken by a real service on this computer")
+        assert attack_lab.telnet_bot("127.0.0.99", threading.Event()) == "Tried 12 factory-default logins on Telnet, none worked"
+        with attack_lab.connect("127.0.0.99", 22) as s:
+            attack_lab.read_until(s, b"\r\n")
+            s.sendall(b"SSH-2.0-libssh2_1.9.0\r\n")
+        time.sleep(0.3)
+    finally:
+        trap.stop()
+    state = trap.state()
+    assert state["touches"] == 4 and state["attackers"] == 1 and state["from_users"] == 0
+    assert len(touched) == 1                                    # four connections, one alert
+    tried = sorted(tuple(x) for s in state["sessions"] for x in s["logins"])
+    assert tried == sorted(attack_lab.DEFAULT_LOGINS)
+    assert state["sessions"][0]["client"] == "SSH-2.0-libssh2_1.9.0"
+    alert = attack_lab.trap_alert(touched[0])
+    assert alert["detector"] == "honeypot" and alert["src_ip"] == "127.0.0.99" and alert["dst_port"] == 23
