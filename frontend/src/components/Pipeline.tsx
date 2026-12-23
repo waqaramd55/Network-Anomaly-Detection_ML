@@ -1,9 +1,10 @@
 // "How this alert was decided": the detection pipeline as a short list of steps on one line,
 // with the step that raised the alert in pink. Per-flow alerts go packets → conversation →
-// 40 measurements → model; cross-flow rules skip the measurements and count many conversations.
+// 40 measurements → model; cross-flow rules skip the measurements and count many conversations;
+// the honeypot needs neither: one connection to a trap is enough.
 import clsx from "clsx";
 import type { ReactNode } from "react";
-import { fmtPct } from "../lib/format";
+import { fmtPct, SERVICES } from "../lib/format";
 import { attackName } from "../lib/knowledge";
 import type { Alert, Verdict } from "../lib/types";
 import { Section } from "./ui";
@@ -29,12 +30,30 @@ function Step({ state, title, children }: { state: State; title: string; childre
   );
 }
 
+// the line that joins the steps
+const LINE = "relative before:absolute before:top-2 before:bottom-2 before:left-[4.5px] before:w-px before:bg-line";
+
 /** One detector's answer: the one that fired is pink, the others muted. */
 const Said = ({ name, fired, children }: { name: string; fired: boolean; children: ReactNode }) => (
   <span className={fired ? "text-attack-text" : "text-ink-3"}><span className="font-medium">{name}</span> {children}</span>
 );
 
+function TrapSteps({ a }: { a: Alert }) {
+  const service = (a.dst_port != null && SERVICES[a.dst_port]) || "fake";
+  return (
+    <Section title="How this alert was decided" note="The models estimate how likely an attack is. The trap does not need to: only an attacker goes there.">
+      <ol className={LINE}>
+        <Step state="done" title="A trap was waiting">A fake {service} service on port {a.dst_port}. Nothing links to it, so ordinary users never connect.</Step>
+        <Step state="done" title="Someone connected"><span className="ip">{a.src_ip}</span> completed the TCP handshake with it (SYN, SYN-ACK, ACK).</Step>
+        <Step state="skipped" title="Measurements and models">Not needed: the connection alone is the evidence, so nothing waits for the conversation to end.</Step>
+        <Step state="fired" title="Honeypot alert raised at once">Severity: {a.severity}.</Step>
+      </ol>
+    </Section>
+  );
+}
+
 export default function Pipeline({ alert: a }: { alert: AlertWithFlow }) {
+  if (a.detector === "honeypot") return <TrapSteps a={a} />;
   const v = a.flow?.verdict;
   const rules = a.detector === "correlator";
   const xgb = a.detector === "classifier" || v?.source === "both";
@@ -46,8 +65,7 @@ export default function Pipeline({ alert: a }: { alert: AlertWithFlow }) {
     <Section title="How this alert was decided"
       note={rules ? "No single conversation looked wrong; the pattern only shows when many are counted together."
         : xgb && ae ? "Both models agreed, so the severity was raised one level." : undefined}>
-      {/* the line that joins the steps */}
-      <ol className="relative before:absolute before:top-2 before:bottom-2 before:left-[4.5px] before:w-px before:bg-line">
+      <ol className={LINE}>
         <Step state="done" title="Packets captured">Only headers are read: addresses, ports, TCP flags and sizes.</Step>
         <Step state="done" title={rules ? "Many conversations grouped" : "Grouped into one conversation"}>
           {rules ? "Conversations from the same host, counted over a short time window." : "All packets with the same source, destination, ports and protocol."}

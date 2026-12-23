@@ -57,6 +57,11 @@ export const ATTACKS: Record<string, Attack> = {
     steps: ["Isolate the internal host from the network.", "Scan it for malware and review what it downloaded.", "Search for other hosts contacting the same address."],
     mitre: { id: "T1071", name: "Application Layer Protocol" },
   },
+  Honeypot: {
+    name: "Honeypot touched",
+    what: "Someone connected to a fake service that exists only as a trap. Nothing links to it and ordinary users have no reason to go there, so whoever does is exploring the network. No guesswork is involved: the connection itself is the evidence.",
+    steps: ["Read what they tried on the trap: the usernames and passwords show what they are after.", "Block the source address at the firewall.", "Check the real servers for the same source: attackers usually touch the trap while looking around."],
+  },
   "Unknown anomaly": {
     name: "Unusual traffic",
     what: "No known attack matched, but the flow does not look like the normal traffic the model learned. It may be a new kind of attack, or simply a service that was not in the training data.",
@@ -75,13 +80,15 @@ export const DETECTOR: Record<string, string> = {
   classifier: "Known-attack model (XGBoost)",
   autoencoder: "Anomaly model (autoencoder)",
   correlator: "Cross-flow rules",
+  honeypot: "Honeypot (trap)",
   both: "Both models",
 };
 
 const FRIENDLY: Record<string, string> = {
   distinct_ports: "Different ports tried", sample_ports: "Ports tried", window_s: "Time window",
   distinct_hosts: "Different hosts tried", half_open: "Half-open connections", distinct_sources: "Different sources",
-  conversations: "Conversations counted", port: "Target port", act_data_pkt_fwd: "Forward packets with data", "Down/Up Ratio": "Download / upload ratio",
+  conversations: "Conversations counted", port: "Target port",
+  trap_service: "Fake service touched", users_on_trap: "Ordinary users ever seen on the trap", act_data_pkt_fwd: "Forward packets with data", "Down/Up Ratio": "Download / upload ratio",
 };
 
 const PLAIN: Record<string, string> = {

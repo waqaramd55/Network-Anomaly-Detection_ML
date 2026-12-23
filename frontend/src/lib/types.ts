@@ -5,7 +5,7 @@ export type Severity = "none" | "low" | "medium" | "high" | "critical";
 export type SessionKind = "live" | "lab" | "pcap" | "demo";
 export type SessionState = "starting" | "running" | "stopping" | "finished" | "stopped" | "failed";
 export type AlertStatus = "new" | "acknowledged" | "resolved" | "false_positive";
-export type DetectorName = "classifier" | "autoencoder" | "correlator";
+export type DetectorName = "classifier" | "autoencoder" | "correlator" | "honeypot";
 
 export interface Session {
   id: number;
@@ -187,7 +187,7 @@ export interface LabDraw {
   verdict: Verdict;
 }
 
-export type AttackName = "port_scan" | "password_guessing" | "web_flood" | "slow_connections";
+export type AttackName = "port_scan" | "password_guessing" | "web_flood" | "slow_connections" | "telnet_bot";
 
 export interface AttackRun {
   id: number;
@@ -206,6 +206,29 @@ export interface AttackLab {
   visits: number;
   false_alarms: number;
   runs: AttackRun[];
+  honeypot: Honeypot;
+}
+
+/** One connection to the honeypot: what the fake service said, and what the attacker typed. */
+export interface TrapSession {
+  id: number;
+  time: number;
+  ended: number | null;
+  src_ip: string;
+  src_port: number;
+  port: number;
+  service: string;
+  client: string | null;                 // SSH: the version line the attacker's program sent
+  logins: [string, string][];            // Telnet: username and password of every attempt
+  lines: { who: "trap" | "attacker"; text: string }[];
+}
+
+export interface Honeypot {
+  ports: { port: number; service: string }[];
+  touches: number;
+  attackers: number;
+  from_users: number;
+  sessions: TrapSession[];               // newest first
 }
 
 export type PastSession = Session & { packets: number; flows: number; alerts: number };

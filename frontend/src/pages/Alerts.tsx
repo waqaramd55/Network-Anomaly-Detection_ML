@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Opinions, reasonKind, Reasons } from "../components/Explain";
 import FlowDrawer from "../components/FlowDrawer";
 import Pipeline from "../components/Pipeline";
+import TrapLog from "../components/TrapLog";
 import { useStart } from "../components/Layout";
 import { bySeverity, Empty, ErrorNote, Facts, PageHead, Section, SeverityMark, Skeleton } from "../components/ui";
 import { api } from "../lib/api";
@@ -108,10 +109,19 @@ export default function Alerts() {
 }
 
 function AlertDetail({ id, onChanged }: { id: number; onChanged: () => void }) {
-  const { upsertAlert } = useLive();
+  const { upsertAlert, status } = useLive();
   const { data: a, error, reload } = useAsync(() => api.alert(id), [id]);
   const [failed, setFailed] = useState<string | null>(null);
   const [flow, setFlow] = useState<number | null>(null);
+  // a honeypot alert is raised at the first connection; what the attacker types arrives after it
+  const trap = a?.detector === "honeypot";
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!trap || !status?.busy) return;
+    const t = window.setInterval(() => setTick((n) => n + 1), 2000);
+    return () => window.clearInterval(t);
+  }, [trap, status?.busy]);
+  const lab = useAsync(() => (trap ? api.attacks() : Promise.resolve(null)), [trap, tick]);
   if (error) return <ErrorNote message={error} />;
   if (!a) return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading the alert">
@@ -121,6 +131,9 @@ function AlertDetail({ id, onChanged }: { id: number; onChanged: () => void }) {
   );
   const info = ATTACKS[a.label];
   const ip = a.src_ip ?? a.dst_ip;
+  const plain = a.detector === "correlator" || a.detector === "honeypot";     // evidence is facts, not model scores
+  const trapped = (lab.data?.honeypot.sessions ?? [])
+    .filter((s) => s.src_ip === a.src_ip && s.time >= a.time - 1 && s.time <= a.time + 600);
 
   const mark = async (status: AlertStatus) => {
     setFailed(null);
@@ -138,7 +151,7 @@ function AlertDetail({ id, onChanged }: { id: number; onChanged: () => void }) {
       <header className="panel">
         <SeverityMark severity={a.severity} />
         <h2 className="mt-2 text-[30px] tracking-[-0.015em]">{attackName(a.label)}</h2>
-        {a.detector === "correlator" && <p className="mt-3 max-w-[68ch] text-[16px]">{a.description}.</p>}
+        {plain && <p className="mt-3 max-w-[68ch] text-[16px]">{a.description}.</p>}
         {info && <p className="mt-3 max-w-[68ch] text-[16px] text-ink-2">{info.what}</p>}
         <div role="radiogroup" aria-label="Status of this alert" className="mt-5 flex flex-wrap gap-2">
           {STATUS.map((s) => (
@@ -161,9 +174,17 @@ function AlertDetail({ id, onChanged }: { id: number; onChanged: () => void }) {
 
       <Pipeline alert={a} />
 
-      <Section title={a.detector === "correlator" ? "The evidence" : "Why it was flagged"} icon={<SearchCheck />} tone="pink">
+      <Section title={plain ? "The evidence" : "Why it was flagged"} icon={<SearchCheck />} tone="pink">
         <Reasons reasons={a.reasons} kind={reasonKind(a.detector)} label={a.label} />
       </Section>
+      {trap && !(lab.loading && !lab.data) && (
+        <Section title="What they did on the trap"
+          note={trapped.length ? `${trapped.length} ${trapped.length === 1 ? "connection" : "connections"} from ${a.src_ip}. In pink: what the attacker sent.` : undefined}>
+          {trapped.length
+            ? <TrapLog sessions={trapped} />
+            : <p className="text-[14px] text-ink-2">The trap keeps its record only for the latest attack lab, and this alert is from an earlier one.</p>}
+        </Section>
+      )}
       {a.flow && <Section title="What each model said" icon={<Brain />} tone="indigo"><Opinions v={a.flow.verdict} /></Section>}
 
       {info && (

@@ -7,8 +7,9 @@ import type { Reason, Verdict } from "../lib/types";
 
 type Kind = "classifier" | "autoencoder" | "correlator";
 
+// honeypot evidence is a few plain facts, laid out like the rules' counts
 export const reasonKind = (source: string): Kind =>
-  source === "correlator" || source === "autoencoder" ? source : "classifier";
+  source === "correlator" || source === "honeypot" ? "correlator" : source === "autoencoder" ? "autoencoder" : "classifier";
 
 export function Reasons({ reasons, kind, label }: { reasons: Reason[]; kind: Kind; label: string }) {
   const typical = useAsync(() => api.model(), []).data?.typical_benign;

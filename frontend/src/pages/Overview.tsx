@@ -165,11 +165,13 @@ function Column({ title, children }: { title: string; children: ReactNode }) {
 function Findings({ stats, alerts }: { stats: Stats; alerts: Alert[] }) {
   const byRules = alerts.filter((a) => a.detector === "correlator")
     .reduce<Record<string, number>>((m, a) => ({ ...m, [a.label]: (m[a.label] ?? 0) + 1 }), {});
+  const byTrap = alerts.filter((a) => a.detector === "honeypot").length;
   const flagged = Object.entries(stats.flow_labels).filter(([k]) => !["Benign", "Unscored"].includes(k)).sort((a, b) => b[1] - a[1]);
   const normal = stats.flow_labels.Benign ?? 0, unscored = stats.flow_labels.Unscored ?? 0;
   const flaggedN = flagged.reduce((t, [, n]) => t + n, 0);
   const total = Math.max(1, normal + unscored + flaggedN);
   const found = [
+    ...(byTrap ? [{ k: "Honeypot", name: attackName("Honeypot"), how: `trap, ${plural(byTrap, "alert", "alerts")}` }] : []),
     ...Object.entries(byRules).map(([k, n]) => ({ k, name: attackName(k), how: `rules, ${plural(n, "alert", "alerts")}` })),
     ...flagged.map(([k, n]) => ({ k, name: attackName(k), how: `models, ${plural(n, "conversation", "conversations")}` })),
   ];
