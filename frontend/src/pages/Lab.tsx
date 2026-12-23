@@ -1,21 +1,23 @@
 // The attack lab: launch a real attack against a victim inside this computer, and see whether it is caught.
-import { Check, Crosshair, KeyRound, Lightbulb, Loader2, Network, Play, Radar, Server, ShieldCheck, Snail, Target, Users, Waves, X } from "lucide-react";
+import { Bug, Check, Crosshair, Ghost, KeyRound, Lightbulb, Loader2, Network, Play, Radar, Server, ShieldCheck, Snail, Target, Users, Waves, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import FlowMap, { MapKey } from "../components/FlowMap";
+import TrapLog from "../components/TrapLog";
 import { Chip, Empty, ErrorNote, PageHead, Section } from "../components/ui";
 import { api } from "../lib/api";
 import { fmtInt, fmtTime } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { attackName, DETECTOR } from "../lib/knowledge";
 import { useLive } from "../lib/live";
-import type { AttackName, AttackRun } from "../lib/types";
+import type { AttackName, AttackRun, Honeypot } from "../lib/types";
 
 const ATTACKS: { id: AttackName; name: string; icon: ReactNode; text: string; takes: string }[] = [
-  { id: "port_scan", name: "Port scan", icon: <Radar />, text: "Tries 200 ports on the victim to see which services answer.", takes: "2 seconds" },
+  { id: "port_scan", name: "Port scan", icon: <Radar />, text: "Tries 200 ports on the victim, the common ones included, to see which services answer.", takes: "2 seconds" },
   { id: "password_guessing", name: "Password guessing", icon: <KeyRound />, text: "Tries 72 common passwords on the victim’s login server.", takes: "5 seconds" },
   { id: "web_flood", name: "Web flood", icon: <Waves />, text: "Asks the web server for pages as fast as 30 clients can.", takes: "6 seconds" },
   { id: "slow_connections", name: "Slow connections", icon: <Snail />, text: "Opens 40 connections and never finishes a request, so the server keeps waiting.", takes: "15 seconds" },
+  { id: "telnet_bot", name: "Botnet login", icon: <Bug />, text: "An infected device tries 12 factory-default passwords on Telnet, the way the Mirai botnet spread in 2016.", takes: "4 seconds" },
 ];
 const nameOf = (id: AttackName) => ATTACKS.find((a) => a.id === id)!.name;
 
@@ -71,10 +73,11 @@ export default function Lab() {
             ? <FlowMap links={graph.links} height={320} live={on} onPick={(ip) => navigate(`/traffic?ip=${encodeURIComponent(ip)}`)} />
             : on ? <p className="grid h-[320px] place-items-center text-ink-2">Four users are starting to browse the victim’s web server…</p>
             : (
-              <dl className="grid gap-x-10 gap-y-5 sm:grid-cols-3">
+              <dl className="grid gap-x-10 gap-y-5 sm:grid-cols-2 xl:grid-cols-4">
                 {([["The victim", "127.0.0.10", "Runs a small web server and a login server.", <Server />, "indigo"],
                   ["Ordinary users", "127.0.0.21 to 24", "Load pages the whole time, so there is normal traffic to tell apart.", <Users />, "blue"],
-                  ["The attacker", "127.0.0.61 and up", "Gets a new address for every attack, so each alert can be traced.", <Crosshair />, "pink"]] as const).map(([k, ip, t, icon, tone]) => (
+                  ["The attacker", "127.0.0.61 and up", "Gets a new address for every attack, so each alert can be traced.", <Crosshair />, "pink"],
+                  ["The trap", "127.0.0.10, ports 22 and 23", "Fake SSH and Telnet services. Nothing links to them, so whoever connects is an attacker.", <Ghost />, "amber"]] as const).map(([k, ip, t, icon, tone]) => (
                   <div key={k} className="flex gap-3.5"><Chip icon={icon} tone={tone} /><div><dt className="font-display text-[18px] font-medium">{k}</dt><dd className="mt-0.5"><span className="ip">{ip}</span><span className="mt-1 block text-ink-2">{t}</span></dd></div></div>
                 ))}
               </dl>
@@ -86,14 +89,15 @@ export default function Lab() {
           <ul className="-my-4">
             {ATTACKS.map((a) => {
               const running = on && runs.some((r) => r.attack === a.id && r.ended === null);
+              const noTrap = a.id === "telnet_bot" && on && !!lab && !lab.honeypot.ports.some((p) => p.port === 23);
               return (
                 <li key={a.id} className="flex items-center gap-4 border-b border-line py-4 last:border-b-0">
                   <Chip icon={a.icon} tone="pink" />
                   <div className="min-w-0 flex-1">
                     <h3>{a.name}</h3>
-                    <p className="text-[14px] text-ink-2">{a.text} Takes about {a.takes}.</p>
+                    <p className="text-[14px] text-ink-2">{noTrap ? "Port 23 is used by another program on this computer, so the trap could not open." : `${a.text} Takes about ${a.takes}.`}</p>
                   </div>
-                  <button className="btn btn-line max-sm:w-10 max-sm:px-0" disabled={!on || running || pending !== null} onClick={() => act(a.id, () => api.launchAttack(a.id))} aria-label={`Launch: ${a.name}`}>
+                  <button className="btn btn-line max-sm:w-10 max-sm:px-0" disabled={!on || running || noTrap || pending !== null} onClick={() => act(a.id, () => api.launchAttack(a.id))} aria-label={`Launch: ${a.name}`}>
                     {running ? <Loader2 className="size-4 animate-spin" /> : <Crosshair className="size-4" />}<span className="max-sm:sr-only">{running ? "Running" : "Launch"}</span>
                   </button>
                 </li>
@@ -110,6 +114,8 @@ export default function Lab() {
             : <ul className="-my-4" aria-live="polite">{runs.map((r) => <Run key={r.id} r={r} />)}</ul>}
         </Section>
       </div>
+
+        <Trap honeypot={lab?.honeypot ?? null} on={on} />
 
         <Section title="What real traffic taught us" icon={<Lightbulb />} tone="amber">
           <div className="grid gap-x-10 gap-y-4 lg:grid-cols-2">
@@ -129,23 +135,74 @@ export default function Lab() {
   );
 }
 
+/** The honeypot: how often it was touched, and by whom, beside what the attackers did there. */
+function Trap({ honeypot: h, on }: { honeypot: Honeypot | null; on: boolean }) {
+  const closed = h !== null && h.ports.length === 0;
+  const numbers: [string, number, boolean][] = h ? [["Connections to the trap", h.touches, false], ["Attackers", h.attackers, false],
+    ["Ordinary users", h.from_users, true]] : [];
+  return (
+    <Section title="The honeypot">
+      <div className="grid gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div>
+          <p className="max-w-[60ch] text-ink-2">
+            The victim also runs fake SSH and Telnet services. Nothing links to them and the ordinary users never use them, so anyone who
+            connects is exploring where they should not. The alert comes the moment they connect, with no model and no threshold, and the
+            trap keeps what they typed. Big companies buy the same idea as “canary” devices.
+          </p>
+          {closed && <p className="mt-3 text-[14px] text-attack-text">Ports 22 and 23 are used by other programs on this computer, so the trap is closed for this lab.</p>}
+          {numbers.length > 0 && (
+            <dl className="mt-6 grid grid-cols-3 divide-x divide-line">
+              {numbers.map(([k, n, zero]) => (
+                <div key={k} className="flex flex-col-reverse px-4 first:pl-0">
+                  <dt className="mt-1.5 text-[13.5px] text-ink-2">{k}</dt>
+                  <dd className={`font-display text-[30px] leading-none font-medium tabular-nums ${!zero && n > 0 ? "text-attack-text" : ""}`}>{fmtInt(n)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+        <div className="min-w-0">
+          {h?.sessions.length
+            ? <TrapLog sessions={h.sessions} />
+            : <Empty title="Nothing has touched the trap yet">{on ? "Launch the port scan or the botnet login: both walk into it." : "Start the lab, then launch the port scan or the botnet login."}</Empty>}
+        </div>
+      </div>
+    </Section>
+  );
+}
+
 function Run({ r }: { r: AttackRun }) {
   const first = r.detections[0];
-  const by = [...new Set(r.detections.map((d) => DETECTOR[d.detector] ?? d.detector))].join(" and ");
+  // name the attack by what it did; "Honeypot touched" only says that someone attacked
+  const named = r.detections.find((d) => d.label !== "Honeypot") ?? first;
+  // each detector's first alert: the trap answers at once, the rules and models need the conversations
+  const firsts = r.detections.filter((d, i) => r.detections.findIndex((x) => x.detector === d.detector) === i);
+  const when = (s: number) => (s < 0.1 ? "at once" : `after ${s.toFixed(1)} s`);
+  const settled = r.ended !== null && Date.now() / 1000 - r.ended > 15;      // the backend's grace period is over
   return (
     <li className="border-b border-line py-4 last:border-b-0">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h3>{nameOf(r.attack)}</h3>
-        {r.state === "detected" ? <p className="flex items-center gap-2 font-medium text-ok"><Check className="size-4" />Detected {first.after_s < 0.1 ? "at once" : `after ${first.after_s.toFixed(1)} s`}</p>
+        {r.state === "detected" ? <p className="flex items-center gap-2 font-medium text-ok"><Check className="size-4" />Detected {when(first.after_s)}</p>
           : r.state === "missed" ? <p className="flex items-center gap-2 font-medium text-attack-text"><X className="size-4" />Not detected</p>
           : r.state === "stopped" ? <p className="text-ink-2">Stopped early</p>
           : <p className="flex items-center gap-2 text-ink-2"><Loader2 className="size-4 animate-spin" />Watching</p>}
       </div>
       <p className="mt-1 text-[14px] text-ink-2">From <span className="ip">{r.source}</span> at {fmtTime(r.started)}. {r.result && `${r.result}.`}</p>
-      {first && (
+      {named && (
         <p className="mt-1 text-[14px]">
-          Reported as <Link className="font-medium text-traffic underline underline-offset-4" to={`/alerts?id=${first.alert_id}`}>{attackName(first.label)}</Link> by: {by}
+          Reported as <Link className="font-medium text-traffic underline underline-offset-4" to={`/alerts?id=${named.alert_id}`}>{attackName(named.label)}</Link>
+          <span className="text-ink-2"> by </span>
+          {firsts.map((d, i) => (
+            <span key={d.detector}>{i > 0 && <span className="text-ink-3"> · </span>}
+              <Link className="underline decoration-line-strong underline-offset-4 hover:decoration-current" to={`/alerts?id=${d.alert_id}`}>{DETECTOR[d.detector] ?? d.detector}</Link>
+              <span className="text-ink-2"> {when(d.after_s)}</span>
+            </span>
+          ))}
         </p>
+      )}
+      {settled && firsts.length === 1 && firsts[0].detector === "honeypot" && (
+        <p className="mt-1 text-[14px] text-ink-2">Only the trap caught it: to the models and the rules these few logins looked normal.</p>
       )}
     </li>
   );
