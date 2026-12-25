@@ -332,7 +332,7 @@ in both training and test data. The split is 70 / 15 / 15.
 ## Responsible use
 
 All lab attacks stay on the loopback network inside your computer; the target address is fixed in
-[`backend/attack_lab.py`](backend/attack_lab.py). Capture traffic only on networks you are allowed to monitor,
+[`backend/attack_lab.py`](backend/attack_lab.py). Capture traffic only on networks you are allowed to monitor
 and never scan or flood systems you do not own.
 
 ## Team
@@ -340,4 +340,4 @@ and never scan or flood systems you do not own.
 Waqar Ahmed, Abid Haider, Muhammad Hammad and Abdul Rehman
 
 Computer Networks project, Department of Artificial Intelligence, National University of Technology.
-Supervised by Ms. Samra Naseer, December 2026.
+Supervised by Ms. Samra Naseer,25th December 2026.
